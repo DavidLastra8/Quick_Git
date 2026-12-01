@@ -1,6 +1,6 @@
 # Changelog
 
-## [1.1.0] - Unreleased
+## [1.1.0] - 2026-12-01
 ### Added
 - **Settings → GitHub repository** section, available once the project is on GitHub:
   - Switch the repository between **private and public**, with a warning before each change.
