@@ -1,6 +1,6 @@
 # Quick Git: Git and GitHub inside Unity
 
-**Version 1.0.0**
+**Version 1.1.0**
 
 A Unity editor window to work with Git and GitHub without leaving the editor: publish your project
 to GitHub in one click, commit, pull, push and manage branches from **Tools → Quick Git**.
@@ -13,13 +13,14 @@ to GitHub in one click, commit, pull, push and manage branches from **Tools → 
 - **Changed files list** showing the change type (M/U/A/D/R/!), with an option to hide `.meta` files.
 - **Branches**: switch instantly from a dropdown, create new ones, and delete them locally and on GitHub (with a warning if commits would be lost).
 - **Names fixed while you type**: spaces, accents and forbidden characters in branch and repository names are corrected, with a preview of how they will look on GitHub.
+- **Repository settings**: make the repository public or private and manage collaborators (invite, remove, pending invitations) from **Settings → GitHub repository**.
 - **Protected branches**: `main` and `master` reject pushes while the project has compile errors or the last commit was made with errors. Other branches are not affected.
 - **Never blocks the editor**: every git operation runs in the background and can be cancelled.
 
 ## Installation
 
 ### Option A: .unitypackage (easiest)
-1. Download **`QuickGit-v1.0.0.unitypackage`** from the [latest release](https://github.com/DavidLastra8/Quick_Git/releases/latest).
+1. Download **`QuickGit-v1.1.0.unitypackage`** from the [latest release](https://github.com/DavidLastra8/Quick_Git/releases/latest).
 2. Double-click it, or in Unity use **Assets → Import Package → Custom Package...**, and import everything.
 
 The tool is copied into `Assets/QuickGit`. To update, import the `.unitypackage` of the new version over it.
@@ -30,15 +31,15 @@ The tool stays out of your `Assets` folder and you update it by changing one ver
 2. **+** button → **Add package from git URL...**
 3. Paste:
    ```
-   https://github.com/DavidLastra8/Quick_Git.git?path=/Assets/QuickGit#v1.0.0
+   https://github.com/DavidLastra8/Quick_Git.git?path=/Assets/QuickGit#v1.1.0
    ```
 
 Or add this line to the `dependencies` of `Packages/manifest.json`:
 ```json
-"com.davidlastra8.quick-git": "https://github.com/DavidLastra8/Quick_Git.git?path=/Assets/QuickGit#v1.0.0"
+"com.davidlastra8.quick-git": "https://github.com/DavidLastra8/Quick_Git.git?path=/Assets/QuickGit#v1.1.0"
 ```
 
-`#v1.0.0` pins the version, so future releases never change your project unless you update the tag.
+`#v1.1.0` pins the version, so future releases never change your project unless you update the tag.
 
 > Use only one option per project: having the package installed **and** a copy in `Assets` causes a duplicate assembly error.
 
@@ -65,6 +66,6 @@ Or add this line to the `dependencies` of `Packages/manifest.json`:
 4. For a new feature, create a branch under **Branches → New branch**, work there, and merge it into `main` with a Pull Request on GitHub.
 
 ## Documentation
-- [Package README](Assets/QuickGit/README.md): full feature list, releasing new versions and architecture.
+- [Package README](Assets/QuickGit/README.md): full feature list, repository settings and architecture.
 - [Changelog](Assets/QuickGit/CHANGELOG.md): what changed in each version.
 

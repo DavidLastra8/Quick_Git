@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.1.0] - 2026-12-01
+### Added
+- **Settings → GitHub repository** section, available once the project is on GitHub:
+  - Switch the repository between **private and public**, with a warning before each change.
+  - **Collaborators**: list them, invite by GitHub username, remove them, and see or cancel
+    pending invitations. Organization repositories also let you pick the permission level.
+  - Read-only view when you are not an admin of the repository.
+
 ## [1.0.0] - 2026-11-26
 ### Added
 - Repository and git installation detection.
