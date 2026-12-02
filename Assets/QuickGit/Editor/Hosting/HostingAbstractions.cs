@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using QuickGit.Core;
+using QuickGit.Localization;
 
 namespace QuickGit.Hosting
 {
@@ -65,11 +66,12 @@ namespace QuickGit.Hosting
             IsPrivate = isPrivate;
         }
 
-        public OperationResult Validate()
+        public OperationResult Validate(ILocalizer texts = null)
         {
-            if (string.IsNullOrEmpty(Name)) return OperationResult.Fail("The repository name is required.");
+            var t = Localizer.OrDefault(texts);
+            if (string.IsNullOrEmpty(Name)) return OperationResult.Fail(t.Get(TextId.RepoNameRequired));
             if (!ValidName.IsMatch(Name) || Name == "." || Name == "..")
-                return OperationResult.Fail("The name can only contain letters, numbers, '.', '-' and '_' (max. 100).");
+                return OperationResult.Fail(t.Get(TextId.RepoNameInvalidChars));
             return OperationResult.Ok();
         }
     }

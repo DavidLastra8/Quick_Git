@@ -65,7 +65,6 @@ namespace QuickGit.Git
         public bool IsRepository => State == RepositoryState.Ready;
         public int ChangedFiles => Changes.Count;
         public bool HasRemote => !string.IsNullOrEmpty(RemoteUrl);
-        public string CurrentBranchLabel => IsDetachedHead ? $"(detached HEAD at {CurrentBranch})" : CurrentBranch;
 
         public static RepositoryStatus GitNotInstalled(string error) =>
             new RepositoryStatus { State = RepositoryState.GitNotInstalled, ErrorMessage = error };

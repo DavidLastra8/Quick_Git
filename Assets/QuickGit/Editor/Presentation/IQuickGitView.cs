@@ -1,6 +1,7 @@
 using System;
 using QuickGit.Git;
 using QuickGit.Hosting;
+using QuickGit.Localization;
 
 namespace QuickGit.Presentation
 {
@@ -49,6 +50,7 @@ namespace QuickGit.Presentation
         event Action<string> SaveTokenRequested;
         event Action ClearTokenRequested;
         event Action OpenRemoteRequested;
+        event Action<Language> LanguageChangeRequested;
 
         // Remote repository settings (visibility and collaborators).
         event Action RemoteSettingsRequested;

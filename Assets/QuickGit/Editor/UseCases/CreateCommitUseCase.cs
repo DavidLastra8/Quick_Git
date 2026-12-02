@@ -2,6 +2,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using QuickGit.Core;
 using QuickGit.Git;
+using QuickGit.Localization;
 using QuickGit.Unity;
 
 namespace QuickGit.UseCases
@@ -19,9 +20,11 @@ namespace QuickGit.UseCases
     {
         private readonly IGitCommitService _commits;
         private readonly IProjectHealthChecker _health;
+        private readonly ILocalizer _t;
 
-        public CreateCommitUseCase(IGitCommitService commits, IProjectHealthChecker health)
+        public CreateCommitUseCase(IGitCommitService commits, IProjectHealthChecker health, ILocalizer texts = null)
         {
+            _t = Localizer.OrDefault(texts);
             _commits = commits;
             _health = health;
         }
@@ -36,7 +39,7 @@ namespace QuickGit.UseCases
             if (!result.Success || !hasErrors) return result;
 
             return OperationResult.Ok(result.Message +
-                "\nThe project had compile errors: this commit is marked and cannot be pushed to main/master.");
+                "\n" + _t.Get(TextId.CommitMarkedWithErrors));
         }
     }
 }

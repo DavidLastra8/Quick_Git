@@ -3,6 +3,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using QuickGit.Core;
+using QuickGit.Localization;
 
 namespace QuickGit.Git
 {
@@ -13,8 +14,13 @@ namespace QuickGit.Git
         // %09 = tab (git expands it), so the argument contains no special characters.
         private const string LocalBranchFormat = "--format=%(refname:short)%09%(upstream:short)";
         private readonly IGitCommandExecutor _git;
+        private readonly ILocalizer _t;
 
-        public GitBranchService(IGitCommandExecutor git) => _git = git;
+        public GitBranchService(IGitCommandExecutor git, ILocalizer texts = null)
+        {
+            _git = git;
+            _t = Localizer.OrDefault(texts);
+        }
 
         public async Task<OperationResult<IReadOnlyList<GitBranch>>> GetBranchesAsync(CancellationToken ct)
         {
@@ -64,21 +70,21 @@ namespace QuickGit.Git
                 ? await _git.RunAsync(ct, "checkout", "--track", branch.Name) // Creates the local branch that tracks the remote one.
                 : await _git.RunAsync(ct, "checkout", branch.Name);
 
-            return GitOutput.ToResult(result, $"Switched to branch '{branch.LocalName}'.", $"Could not switch to '{branch.LocalName}'");
+            return GitOutput.ToResult(result, _t.Get(TextId.SwitchedToBranch, branch.LocalName), _t.Get(TextId.CouldNotSwitchBranch, branch.LocalName));
         }
 
         public async Task<OperationResult> CreateBranchAsync(string name, CancellationToken ct)
         {
             name = name?.Trim();
             if (string.IsNullOrEmpty(name) || name.StartsWith("-"))
-                return OperationResult.Fail("Enter a valid branch name.");
+                return OperationResult.Fail(_t.Get(TextId.EnterValidBranchName));
 
             var validation = await _git.RunAsync(ct, "check-ref-format", "--branch", name);
             if (!validation.Success)
-                return OperationResult.Fail($"'{name}' is not a valid git branch name.");
+                return OperationResult.Fail(_t.Get(TextId.InvalidGitBranchName, name));
 
             var result = await _git.RunAsync(ct, "checkout", "-b", name);
-            return GitOutput.ToResult(result, $"Branch '{name}' created and checked out.", $"Could not create branch '{name}'");
+            return GitOutput.ToResult(result, _t.Get(TextId.BranchCreated, name), _t.Get(TextId.CouldNotCreateBranch, name));
         }
 
         public async Task<bool> IsMergedIntoAsync(GitBranch branch, string target, CancellationToken ct)
@@ -91,23 +97,23 @@ namespace QuickGit.Git
         public async Task<OperationResult> DeleteLocalBranchAsync(GitBranch branch, CancellationToken ct)
         {
             if (branch.IsRemote || branch.IsCurrent)
-                return OperationResult.Fail("Only local branches other than the current one can be deleted.");
+                return OperationResult.Fail(_t.Get(TextId.OnlyOtherLocalBranchesDeletable));
 
             // -D: the "unmerged" check was already done (IsMergedIntoAsync) and the user confirmed.
             var result = await _git.RunAsync(ct, "branch", "-D", branch.Name);
-            return GitOutput.ToResult(result, $"Local branch '{branch.Name}' deleted.", $"Could not delete branch '{branch.Name}'");
+            return GitOutput.ToResult(result, _t.Get(TextId.LocalBranchDeleted, branch.Name), _t.Get(TextId.CouldNotDeleteBranch, branch.Name));
         }
 
         public async Task<OperationResult> DeleteRemoteBranchAsync(GitBranch branch, CancellationToken ct)
         {
-            if (!branch.ExistsOnRemote) return OperationResult.Fail($"'{branch.Name}' does not exist on the remote.");
+            if (!branch.ExistsOnRemote) return OperationResult.Fail(_t.Get(TextId.BranchNotOnRemote, branch.Name));
 
             var slash = branch.RemoteBranchName.IndexOf('/');
             var remote = branch.RemoteBranchName.Substring(0, slash);
             var remoteBranch = branch.RemoteBranchName.Substring(slash + 1);
 
             var result = await _git.RunWithAuthAsync(ct, "push", remote, "--delete", remoteBranch);
-            return GitOutput.ToResult(result, $"Branch '{remoteBranch}' deleted from {remote}.", $"Could not delete '{remoteBranch}' from the remote");
+            return GitOutput.ToResult(result, _t.Get(TextId.RemoteBranchDeleted, remoteBranch, remote), _t.Get(TextId.CouldNotDeleteRemoteBranch, remoteBranch));
         }
     }
 }

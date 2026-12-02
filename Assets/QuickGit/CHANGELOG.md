@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.2.0] - Unreleased
+### Added
+- **Languages**: the tool is available in **English and Spanish**. Pick the language from the dropdown at the
+  top right of the window; every text changes instantly and the choice is remembered. The first time, the tool
+  uses Spanish if your operating system is in Spanish, and English otherwise.
+
 ## [1.1.0] - 2026-12-01
 ### Added
 - **Settings → GitHub repository** section, available once the project is on GitHub:

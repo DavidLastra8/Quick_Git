@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using QuickGit.Core;
+using QuickGit.Localization;
 
 namespace QuickGit.Git
 {
@@ -30,7 +31,7 @@ namespace QuickGit.Git
         public CommitMessage WithTrailer(string key, string value) =>
             new CommitMessage(Title, Description, Trailers.Concat(new[] { $"{key}: {value}" }).ToList());
 
-        public OperationResult Validate() =>
-            Title.Length == 0 ? OperationResult.Fail("The commit title cannot be empty.") : OperationResult.Ok();
+        public OperationResult Validate(ILocalizer texts = null) =>
+            Title.Length == 0 ? OperationResult.Fail(Localizer.OrDefault(texts).Get(TextId.CommitTitleEmpty)) : OperationResult.Ok();
     }
 }

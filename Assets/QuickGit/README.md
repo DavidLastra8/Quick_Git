@@ -12,6 +12,7 @@ Menu: **Tools → Quick Git**.
 - **Branches**: switch instantly from the dropdown, create and delete them (locally and on GitHub).
 - **Names fixed while typing** (spaces, accents, forbidden characters), with a preview of how the repository or branch will look on GitHub.
 - **Repository settings** (Settings → GitHub repository): make the repository public or private, invite collaborators, remove them and manage pending invitations.
+- **Languages**: English and Spanish, from the dropdown at the top right of the window. The choice is remembered.
 - **Protected branches** (`main`/`master`): pushing is blocked if the project has compile errors or the last commit was made with errors. Other branches are not affected.
 
 ## Installation
