@@ -270,7 +270,7 @@ namespace QuickGit.Views
                 var currentLanguage = IndexOf(languages, _state.Texts.Language);
                 var selectedLanguage = EditorGUILayout.Popup(currentLanguage,
                     languages.Select(l => new GUIContent(_state.Texts.NativeName(l), T(TextId.LanguageTooltip))).ToArray(),
-                    EditorStyles.toolbarPopup, GUILayout.Width(80));
+                    EditorStyles.toolbarPopup, FitWidth(languages.Select(l => _state.Texts.NativeName(l)), EditorStyles.toolbarPopup, 80, 20));
                 if (selectedLanguage != currentLanguage)
                     LanguageChangeRequested?.Invoke(languages[selectedLanguage]);
 
@@ -493,7 +493,7 @@ namespace QuickGit.Views
 
                 using (new EditorGUI.DisabledScope(string.IsNullOrWhiteSpace(_newBranchName)))
                 {
-                    if (GUILayout.Button(T(TextId.Create), GUILayout.Width(80)))
+                    if (GUILayout.Button(T(TextId.Create), FitWidth(T(TextId.Create), GUI.skin.button, 80)))
                         CreateBranchRequested?.Invoke(_newBranchName);
                 }
             }
@@ -517,7 +517,7 @@ namespace QuickGit.Views
                 _deleteBranchIndex = Mathf.Clamp(_deleteBranchIndex, 0, deletable.Count - 1);
                 _deleteBranchIndex = EditorGUILayout.Popup(T(TextId.DeleteBranchTitle), _deleteBranchIndex, deletable.Select(ToLabel).ToArray());
 
-                if (GUILayout.Button(T(TextId.Delete), GUILayout.Width(80)))
+                if (GUILayout.Button(T(TextId.Delete), FitWidth(T(TextId.Delete), GUI.skin.button, 80)))
                     DeleteBranchRequested?.Invoke(deletable[_deleteBranchIndex]);
             }
 
@@ -659,11 +659,11 @@ namespace QuickGit.Views
                 using (new EditorGUILayout.HorizontalScope())
                 {
                     EditorGUILayout.LabelField("@" + collaborator.Login);
-                    GUILayout.Label(collaborator.IsOwner ? T(TextId.Owner) : collaborator.Role, _placeholderStyle, GUILayout.Width(80));
+                    GUILayout.Label(collaborator.IsOwner ? T(TextId.Owner) : collaborator.Role, _placeholderStyle, FitWidth(T(TextId.Owner), _placeholderStyle, 80));
 
                     using (new EditorGUI.DisabledScope(collaborator.IsOwner))
                     {
-                        if (GUILayout.Button(T(TextId.Remove), GUILayout.Width(70)))
+                        if (GUILayout.Button(T(TextId.Remove), FitWidth(T(TextId.Remove), GUI.skin.button, 70)))
                         {
                             var target = collaborator;
                             Defer(() => RemoveCollaboratorRequested?.Invoke(target));
@@ -682,9 +682,9 @@ namespace QuickGit.Views
                     using (new EditorGUILayout.HorizontalScope())
                     {
                         EditorGUILayout.LabelField("@" + invitation.Login);
-                        GUILayout.Label(T(TextId.Pending), _placeholderStyle, GUILayout.Width(80));
+                        GUILayout.Label(T(TextId.Pending), _placeholderStyle, FitWidth(T(TextId.Pending), _placeholderStyle, 80));
 
-                        if (GUILayout.Button(T(TextId.Cancel), GUILayout.Width(70)))
+                        if (GUILayout.Button(T(TextId.Cancel), FitWidth(T(TextId.Cancel), GUI.skin.button, 70)))
                         {
                             var target = invitation;
                             Defer(() => CancelInvitationRequested?.Invoke(target));
@@ -703,7 +703,7 @@ namespace QuickGit.Views
 
                 using (new EditorGUI.DisabledScope(string.IsNullOrWhiteSpace(_inviteLogin)))
                 {
-                    if (GUILayout.Button(T(TextId.Invite), GUILayout.Width(70)))
+                    if (GUILayout.Button(T(TextId.Invite), FitWidth(T(TextId.Invite), GUI.skin.button, 70)))
                     {
                         var login = _inviteLogin;
                         var permission = _invitePermission;
@@ -726,7 +726,7 @@ namespace QuickGit.Views
             using (new EditorGUILayout.HorizontalScope(EditorStyles.helpBox))
             {
                 GUILayout.Label("⏳ " + _busyMessage, EditorStyles.wordWrappedLabel);
-                if (GUILayout.Button(T(TextId.Cancel), GUILayout.Width(80)))
+                if (GUILayout.Button(T(TextId.Cancel), FitWidth(T(TextId.Cancel), GUI.skin.button, 80)))
                     CancelRequested?.Invoke();
             }
         }
@@ -736,7 +736,7 @@ namespace QuickGit.Views
             using (new EditorGUILayout.HorizontalScope())
             {
                 EditorGUILayout.LabelField(T(TextId.Log), EditorStyles.boldLabel);
-                if (GUILayout.Button(T(TextId.Clear), EditorStyles.miniButton, GUILayout.Width(60)))
+                if (GUILayout.Button(T(TextId.Clear), EditorStyles.miniButton, FitWidth(T(TextId.Clear), EditorStyles.miniButton, 60)))
                     _log.Clear();
             }
 
@@ -811,6 +811,16 @@ namespace QuickGit.Views
         }
 
         private string T(TextId id, params object[] args) => _state.Texts.Get(id, args);
+
+        // Widths follow the text, so longer languages (Russian, German...) are never cut off.
+        private static GUILayoutOption FitWidth(string text, GUIStyle style, float minimum, float extra = 8f) =>
+            FitWidth(new[] { text }, style, minimum, extra);
+
+        private static GUILayoutOption FitWidth(IEnumerable<string> texts, GUIStyle style, float minimum, float extra = 8f)
+        {
+            var widest = texts.Max(text => style.CalcSize(new GUIContent(text)).x);
+            return GUILayout.Width(Mathf.Max(minimum, Mathf.Ceil(widest + extra)));
+        }
 
         private string BranchLabel(RepositoryStatus status) =>
             status.IsDetachedHead ? T(TextId.DetachedHeadAt, status.CurrentBranch) : status.CurrentBranch;

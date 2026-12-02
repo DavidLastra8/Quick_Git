@@ -67,7 +67,12 @@ namespace QuickGit.Unity
         public Language Load()
         {
             if (Enum.TryParse(EditorPrefs.GetString(_key, string.Empty), out Language saved)) return saved;
-            return Application.systemLanguage == SystemLanguage.Spanish ? Language.Spanish : Language.English;
+            switch (Application.systemLanguage)
+            {
+                case SystemLanguage.Spanish: return Language.Spanish;
+                case SystemLanguage.Russian: return Language.Russian;
+                default: return Language.English;
+            }
         }
 
         public void Save(Language language) => EditorPrefs.SetString(_key, language.ToString());

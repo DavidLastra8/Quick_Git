@@ -5,6 +5,11 @@ namespace QuickGit.Localization
     public sealed class SpanishPack : ILanguagePack
     {
         public Language Language => Language.Spanish;
+        public int PluralFormCount => 2;
+
+        /// <summary>1 → singular; 0, 2, 3... → plural.</summary>
+        public int PluralIndex(long count) => count == 1 ? 0 : 1;
+
         public string NativeName => "Español";
 
         public IReadOnlyDictionary<TextId, string> Texts { get; } = new Dictionary<TextId, string>
@@ -80,11 +85,11 @@ namespace QuickGit.Localization
             [TextId.Pulling] = "Haciendo pull...",
             [TextId.NoCommitsToPush] = "Todavía no hay commits que subir.",
             [TextId.DetachedHeadPush] = "Estás en HEAD separado. Cambia a una rama antes de hacer push.",
-            [TextId.UncommittedNotPushed] = "Hay {0} archivo(s) sin commitear: no se incluirán en el push.",
+            [TextId.UncommittedNotPushed] = "{0} {0|archivo|archivos} sin commitear no se {0|incluirá|incluirán} en el push.",
             [TextId.Pushing] = "Haciendo push...",
             [TextId.CreatingCommit] = "Creando el commit...",
             [TextId.UncommittedChangesTitle] = "Cambios sin commitear",
-            [TextId.UncommittedChangesMessage] = "Tienes {0} archivo(s) modificado(s). Git puede negarse a cambiar de rama o llevarse los cambios a la rama nueva.\n\n¿Continuar?",
+            [TextId.UncommittedChangesMessage] = "Tienes {0} {0|archivo modificado|archivos modificados}. Git puede negarse a cambiar de rama o llevarse los cambios a la rama nueva.\n\n¿Continuar?",
             [TextId.BranchSwitchCancelled] = "Cambio de rama cancelado.",
             [TextId.SwitchingTo] = "Cambiando a '{0}'...",
             [TextId.BranchNameAdjusted] = "Nombre de rama ajustado a '{0}'.",
@@ -189,12 +194,12 @@ namespace QuickGit.Localization
             [TextId.HideMeta] = "Ocultar archivos .meta ({0})",
             [TextId.AndMore] = "... y {0} más",
             [TextId.ShowingXofY] = "Mostrando {0} de {1}",
-            [TextId.MetaHidden] = "({0} .meta ocultos)",
+            [TextId.MetaHidden] = "({0} .meta {0|oculto|ocultos})",
             [TextId.ScrollForMore] = "desplázate para ver el resto",
             [TextId.CommitWithCompileErrors] = "El proyecto tiene errores de compilación. Puedes hacer commit, pero quedará marcado y no se podrá subir a main/master (a otras ramas sí).",
             [TextId.CommitTitlePlaceholder] = "Título (resumen corto del cambio)",
             [TextId.CommitDescriptionPlaceholder] = "Descripción (opcional): qué has cambiado y por qué",
-            [TextId.CommitNChanges] = "Commit de {0} cambio(s)",
+            [TextId.CommitNChanges] = "Commit de {0} {0|cambio|cambios}",
             [TextId.Branches] = "Ramas",
             [TextId.NoBranchesYet] = "Aún no hay ramas (haz el primer commit).",
             [TextId.NewBranch] = "Nueva rama",

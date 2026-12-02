@@ -5,6 +5,11 @@ namespace QuickGit.Localization
     public sealed class EnglishPack : ILanguagePack
     {
         public Language Language => Language.English;
+        public int PluralFormCount => 2;
+
+        /// <summary>1 → singular; 0, 2, 3... → plural.</summary>
+        public int PluralIndex(long count) => count == 1 ? 0 : 1;
+
         public string NativeName => "English";
 
         public IReadOnlyDictionary<TextId, string> Texts { get; } = new Dictionary<TextId, string>
@@ -80,11 +85,11 @@ namespace QuickGit.Localization
             [TextId.Pulling] = "Pulling...",
             [TextId.NoCommitsToPush] = "There are no commits to push yet.",
             [TextId.DetachedHeadPush] = "You are in detached HEAD. Switch to a branch before pushing.",
-            [TextId.UncommittedNotPushed] = "There are {0} uncommitted file(s): they will not be included in the push.",
+            [TextId.UncommittedNotPushed] = "{0} uncommitted {0|file|files} will not be included in the push.",
             [TextId.Pushing] = "Pushing...",
             [TextId.CreatingCommit] = "Creating commit...",
             [TextId.UncommittedChangesTitle] = "Uncommitted changes",
-            [TextId.UncommittedChangesMessage] = "You have {0} modified file(s). Git may refuse to switch branches or carry the changes over to the new branch.\n\nContinue?",
+            [TextId.UncommittedChangesMessage] = "You have {0} modified {0|file|files}. Git may refuse to switch branches or carry the changes over to the new branch.\n\nContinue?",
             [TextId.BranchSwitchCancelled] = "Branch switch cancelled.",
             [TextId.SwitchingTo] = "Switching to '{0}'...",
             [TextId.BranchNameAdjusted] = "Branch name adjusted to '{0}'.",
@@ -194,7 +199,7 @@ namespace QuickGit.Localization
             [TextId.CommitWithCompileErrors] = "The project has compile errors. You can commit, but the commit will be marked and cannot be pushed to main/master (other branches are fine).",
             [TextId.CommitTitlePlaceholder] = "Title (short summary of the change)",
             [TextId.CommitDescriptionPlaceholder] = "Description (optional): what you changed and why",
-            [TextId.CommitNChanges] = "Commit {0} change(s)",
+            [TextId.CommitNChanges] = "Commit {0} {0|change|changes}",
             [TextId.Branches] = "Branches",
             [TextId.NoBranchesYet] = "No branches yet (make the first commit).",
             [TextId.NewBranch] = "New branch",
