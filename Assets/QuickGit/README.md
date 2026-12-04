@@ -69,9 +69,12 @@ Git/          Services over the git CLI, branch name sanitizer, protected branch
 Hosting/      Remote hosting abstractions (IRemoteRepositoryHost...)
 GitHub/       GitHub implementation (REST API, authentication, repository names)
 Unity/        Adapters for AssetDatabase, EditorPrefs and compilation state
+Localization/ TextId, ILocalizer, language packs (English, Spanish, Russian), plural rules
 Core/         Process execution, OperationResult, INameSanitizer
 Composition/  QuickGitComposer: the only place that creates concrete classes
 ```
+
+To add or improve a translation, see [Editor/Localization/TRANSLATING.md](Editor/Localization/TRANSLATING.md).
 
 ## Notes
 - The token is never written to `.git/config` or to the remote URL. It is sent as an HTTP header to github.com only.
