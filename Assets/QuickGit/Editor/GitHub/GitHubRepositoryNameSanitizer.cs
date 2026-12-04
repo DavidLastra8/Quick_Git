@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 using QuickGit.Core;
@@ -14,15 +15,17 @@ namespace QuickGit.GitHub
             var text = TextNormalizer.RemoveDiacritics(raw);
             var builder = new StringBuilder(text.Length);
 
+            // Letters from other alphabets (Cyrillic...) stay while typing; Sanitize() turns them into Latin.
             foreach (var c in text)
-                builder.Append(IsAllowed(c) ? c : '-');
+                builder.Append(IsAllowed(c) || (c > 127 && char.IsLetter(c)) ? c : '-');
 
             return builder.ToString();
         }
 
         public string Sanitize(string raw)
         {
-            var text = Regex.Replace(SanitizeWhileTyping(raw), "-{2,}", "-").Trim('-', '.');
+            var latin = new string(SanitizeWhileTyping(TextNormalizer.ToLatin(raw)).Select(c => IsAllowed(c) ? c : '-').ToArray());
+            var text = Regex.Replace(latin, "-{2,}", "-").Trim('-', '.');
             if (text.Length > MaxLength) text = text.Substring(0, MaxLength).TrimEnd('-', '.');
             return text;
         }

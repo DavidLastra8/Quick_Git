@@ -12,6 +12,7 @@ Menu: **Tools → Quick Git**.
 - **Branches**: switch instantly from the dropdown, create and delete them (locally and on GitHub).
 - **Names fixed while typing** (spaces, accents, forbidden characters), with a preview of how the repository or branch will look on GitHub.
 - **Repository settings** (Settings → GitHub repository): make the repository public or private, invite collaborators, remove them and manage pending invitations.
+- **Languages**: English, Spanish and Russian, from the dropdown at the top right of the window. The choice is remembered.
 - **Protected branches** (`main`/`master`): pushing is blocked if the project has compile errors or the last commit was made with errors. Other branches are not affected.
 
 ## Installation
@@ -27,13 +28,13 @@ The simplest option (no git needed to install), but each update means importing 
 2. **+** button → **Add package from git URL...**
 3. Paste:
    ```
-   https://github.com/DavidLastra8/Quick_Git.git?path=/Assets/QuickGit#v1.1.0
+   https://github.com/DavidLastra8/Quick_Git.git?path=/Assets/QuickGit#v1.2.0
    ```
-   - To update later, replace `#v1.1.0` with the tag of the new version. 
+   - To update later, replace `#v1.2.0` with the tag of the new version. 
 
 Or add it by hand to `Packages/manifest.json`:
 ```json
-"com.davidlastra8.quick-git": "https://github.com/DavidLastra8/Quick_Git.git?path=/Assets/QuickGit#v1.1.0"
+"com.davidlastra8.quick-git": "https://github.com/DavidLastra8/Quick_Git.git?path=/Assets/QuickGit#v1.2.0"
 ```
 
 > Use only one option per project. Having the package installed **and** a copy in `Assets`

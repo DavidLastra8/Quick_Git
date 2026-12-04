@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.2.0] - 2026-12-04
+### Added
+- **Languages**: the tool is available in **English, Spanish and Russian**. Pick the language from the dropdown at
+  the top right of the window; every text changes instantly and the choice is remembered. The first time, the tool
+  follows your operating system's language (English if it is none of these).
+- Counts read naturally in every language ("1 file", "3 files"), and buttons widen to fit longer translations.
+- Branch and repository names typed in Cyrillic are converted to Latin letters ("новая ветка" → `novaya-vetka`);
+  the preview shows the final name.
+
 ## [1.1.0] - 2026-12-01
 ### Added
 - **Settings → GitHub repository** section, available once the project is on GitHub:

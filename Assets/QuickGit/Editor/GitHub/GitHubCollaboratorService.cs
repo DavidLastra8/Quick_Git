@@ -5,9 +5,10 @@ using System.Net.Http;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
-using UnityEngine;
 using QuickGit.Core;
 using QuickGit.Hosting;
+using QuickGit.Localization;
+using UnityEngine;
 
 namespace QuickGit.GitHub
 {
@@ -18,8 +19,13 @@ namespace QuickGit.GitHub
         private static readonly Regex ValidLogin = new Regex(@"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$");
 
         private readonly GitHubApiClient _api;
+        private readonly ILocalizer _t;
 
-        public GitHubCollaboratorService(GitHubApiClient api) => _api = api;
+        public GitHubCollaboratorService(GitHubApiClient api, ILocalizer texts = null)
+        {
+            _api = api;
+            _t = Localizer.OrDefault(texts);
+        }
 
         public static bool IsValidLogin(string login) => login != null && ValidLogin.IsMatch(login);
 
@@ -28,7 +34,7 @@ namespace QuickGit.GitHub
             var path = GitHubRepositorySettings.RepoPath(repository.Repository) + "/collaborators?affiliation=direct&per_page=100";
             var response = await _api.SendAsync(HttpMethod.Get, path, null, ct);
             if (!response.IsSuccess)
-                return OperationResult<IReadOnlyList<RemoteCollaborator>>.Fail(GitHubApiClient.DescribeError(response));
+                return OperationResult<IReadOnlyList<RemoteCollaborator>>.Fail(_api.DescribeError(response));
 
             var dtos = JsonUtility.FromJson<GitHubCollaboratorListDto>(GitHubApiClient.WrapArray(response.Body)).items
                        ?? Array.Empty<GitHubCollaboratorDto>();
@@ -48,7 +54,7 @@ namespace QuickGit.GitHub
             var path = GitHubRepositorySettings.RepoPath(repository) + "/invitations?per_page=100";
             var response = await _api.SendAsync(HttpMethod.Get, path, null, ct);
             if (!response.IsSuccess)
-                return OperationResult<IReadOnlyList<RemoteInvitation>>.Fail(GitHubApiClient.DescribeError(response));
+                return OperationResult<IReadOnlyList<RemoteInvitation>>.Fail(_api.DescribeError(response));
 
             var dtos = JsonUtility.FromJson<GitHubInvitationListDto>(GitHubApiClient.WrapArray(response.Body)).items
                        ?? Array.Empty<GitHubInvitationDto>();
@@ -64,10 +70,10 @@ namespace QuickGit.GitHub
         {
             login = NormalizeLogin(login);
             if (!IsValidLogin(login))
-                return OperationResult<InvitationOutcome>.Fail($"'{login}' is not a valid GitHub username.");
+                return OperationResult<InvitationOutcome>.Fail(_t.Get(TextId.InvalidGitHubUsername, login));
 
             if (string.Equals(login, repository.Repository.Owner, StringComparison.OrdinalIgnoreCase))
-                return OperationResult<InvitationOutcome>.Fail("The owner already has full access to the repository.");
+                return OperationResult<InvitationOutcome>.Fail(_t.Get(TextId.OwnerAlreadyHasAccess));
 
             // The permission level is only honoured by organization repositories; personal
             // repositories always give collaborators write access, so an empty body is sent.
@@ -82,12 +88,12 @@ namespace QuickGit.GitHub
             {
                 case 201:
                     return OperationResult<InvitationOutcome>.Ok(InvitationOutcome.InvitationSent,
-                        $"Invitation sent to @{login}. They must accept it (GitHub notifications or email) before they can push.");
+                        _t.Get(TextId.InvitationSent, login));
                 case 204:
                     return OperationResult<InvitationOutcome>.Ok(InvitationOutcome.AlreadyCollaborator,
-                        $"@{login} already has access to '{repository.Repository.FullName}'.");
+                        _t.Get(TextId.AlreadyCollaborator, login, repository.Repository.FullName));
                 default:
-                    return OperationResult<InvitationOutcome>.Fail(GitHubApiClient.DescribeError(response, $"GitHub user '@{login}' does not exist."));
+                    return OperationResult<InvitationOutcome>.Fail(_api.DescribeError(response, _t.Get(TextId.GitHubUserNotFound, login)));
             }
         }
 
@@ -97,8 +103,8 @@ namespace QuickGit.GitHub
             var response = await _api.SendAsync(HttpMethod.Delete, path, null, ct);
 
             return response.IsSuccess
-                ? OperationResult.Ok($"@{login} no longer has access to '{repository.FullName}'.")
-                : OperationResult.Fail(GitHubApiClient.DescribeError(response));
+                ? OperationResult.Ok(_t.Get(TextId.CollaboratorRemoved, login, repository.FullName))
+                : OperationResult.Fail(_api.DescribeError(response));
         }
 
         public async Task<OperationResult> CancelInvitationAsync(RemoteRepositoryRef repository, RemoteInvitation invitation, CancellationToken ct)
@@ -107,8 +113,8 @@ namespace QuickGit.GitHub
             var response = await _api.SendAsync(HttpMethod.Delete, path, null, ct);
 
             return response.IsSuccess
-                ? OperationResult.Ok($"Invitation for @{invitation.Login} cancelled.")
-                : OperationResult.Fail(GitHubApiClient.DescribeError(response, "That invitation no longer exists (it may have been accepted)."));
+                ? OperationResult.Ok(_t.Get(TextId.InvitationCancelled, invitation.Login))
+                : OperationResult.Fail(_api.DescribeError(response, _t.Get(TextId.InvitationGone)));
         }
 
         /// <summary>Accepts "@user" or " user " as well.</summary>

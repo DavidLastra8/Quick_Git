@@ -5,8 +5,9 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using UnityEngine;
 using QuickGit.Hosting;
+using QuickGit.Localization;
+using UnityEngine;
 
 namespace QuickGit.GitHub
 {
@@ -35,9 +36,11 @@ namespace QuickGit.GitHub
 
         private readonly IAccessTokenStore _tokens;
         private readonly HttpClient _http;
+        private readonly ILocalizer _t;
 
-        public GitHubApiClient(IAccessTokenStore tokens, HttpClient http = null)
+        public GitHubApiClient(IAccessTokenStore tokens, HttpClient http = null, ILocalizer texts = null)
         {
+            _t = Localizer.OrDefault(texts);
             _tokens = tokens;
             _http = http ?? SharedHttp;
         }
@@ -60,22 +63,22 @@ namespace QuickGit.GitHub
         }
 
         /// <summary>Human readable error for a failed response.</summary>
-        public static string DescribeError(GitHubResponse response, string notFoundMessage = null)
+        public string DescribeError(GitHubResponse response, string notFoundMessage = null)
         {
             var apiMessage = ReadApiMessage(response.Body);
 
             switch (response.StatusCode)
             {
                 case 401:
-                    return "GitHub rejected the token (invalid or expired).";
+                    return _t.Get(TextId.TokenRejected);
                 case 403:
-                    return "GitHub denied the request. The token needs the 'repo' scope and you need admin rights on the repository." +
+                    return _t.Get(TextId.GitHubDenied) +
                            (apiMessage != null ? $"\n{apiMessage}" : string.Empty);
                 case 404:
-                    return notFoundMessage ?? "Not found on GitHub (or the token cannot see it).";
+                    return notFoundMessage ?? _t.Get(TextId.GitHubNotFound);
             }
 
-            return apiMessage ?? $"GitHub responded with status code {response.StatusCode}.";
+            return apiMessage ?? _t.Get(TextId.GitHubStatusCode, response.StatusCode);
         }
 
         private static string ReadApiMessage(string body)

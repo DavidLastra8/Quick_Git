@@ -1,12 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using UnityEditor;
-using UnityEngine;
 using QuickGit.Composition;
 using QuickGit.Git;
 using QuickGit.Hosting;
+using QuickGit.Localization;
 using QuickGit.Presentation;
+using UnityEditor;
+using UnityEngine;
 
 namespace QuickGit.Views
 {
@@ -19,7 +20,6 @@ namespace QuickGit.Views
         private const int MaxLogEntries = 200;
         private const int MaxVisibleChanges = 500;
         private const int MaxChangeRowsBeforeScroll = 12;
-        private static readonly string[] PullStrategyLabels = { "Fast-forward only (safe)", "Merge", "Rebase" };
 
         public event Action RefreshRequested;
         public event Action BackgroundRefreshRequested;
@@ -38,6 +38,7 @@ namespace QuickGit.Views
         public event Action<string> SaveTokenRequested;
         public event Action ClearTokenRequested;
         public event Action OpenRemoteRequested;
+        public event Action<Language> LanguageChangeRequested;
         public event Action RemoteSettingsRequested;
         public event Action<bool> VisibilityChangeRequested;
         public event Action<string, CollaboratorPermission> InviteCollaboratorRequested;
@@ -159,12 +160,12 @@ namespace QuickGit.Views
         }
 
         public bool Confirm(string title, string message) =>
-            EditorUtility.DisplayDialog(title, message, "Continue", "Cancel");
+            EditorUtility.DisplayDialog(title, message, T(TextId.Continue), T(TextId.Cancel));
 
         public DialogChoice Choose(string title, string message, string primary, string alternative)
         {
             // DisplayDialogComplex returns 0 = ok, 1 = cancel, 2 = alt.
-            switch (EditorUtility.DisplayDialogComplex(title, message, primary, "Cancel", alternative))
+            switch (EditorUtility.DisplayDialogComplex(title, message, primary, T(TextId.Cancel), alternative))
             {
                 case 0: return DialogChoice.Primary;
                 case 2: return DialogChoice.Alternative;
@@ -219,7 +220,7 @@ namespace QuickGit.Views
                 switch (_state.Status.State)
                 {
                     case RepositoryState.Unknown:
-                        EditorGUILayout.HelpBox("Analyzing the project...", MessageType.None);
+                        EditorGUILayout.HelpBox(T(TextId.AnalyzingProject), MessageType.None);
                         break;
                     case RepositoryState.GitNotInstalled:
                         DrawGitNotInstalled();
@@ -260,13 +261,22 @@ namespace QuickGit.Views
         {
             using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
             {
-                var title = _state.Status.IsRepository ? $"⎇ {_state.Status.CurrentBranchLabel}" : "Quick Git";
+                var title = _state.Status.IsRepository ? "⎇ " + BranchLabel(_state.Status) : "Quick Git";
                 GUILayout.Label(title, EditorStyles.boldLabel);
                 GUILayout.FlexibleSpace();
 
+                // Always enabled: switching language needs no git call.
+                var languages = _state.Texts.AvailableLanguages;
+                var currentLanguage = IndexOf(languages, _state.Texts.Language);
+                var selectedLanguage = EditorGUILayout.Popup(currentLanguage,
+                    languages.Select(l => new GUIContent(_state.Texts.NativeName(l), T(TextId.LanguageTooltip))).ToArray(),
+                    EditorStyles.toolbarPopup, FitWidth(languages.Select(l => _state.Texts.NativeName(l)), EditorStyles.toolbarPopup, 80, 20));
+                if (selectedLanguage != currentLanguage)
+                    LanguageChangeRequested?.Invoke(languages[selectedLanguage]);
+
                 using (new EditorGUI.DisabledScope(_isBusy))
                 {
-                    if (GUILayout.Button("Refresh", EditorStyles.toolbarButton))
+                    if (GUILayout.Button(T(TextId.Refresh), EditorStyles.toolbarButton))
                         RefreshRequested?.Invoke();
                 }
             }
@@ -275,10 +285,10 @@ namespace QuickGit.Views
         private void DrawGitNotInstalled()
         {
             EditorGUILayout.HelpBox(
-                "Git was not found. Install it and restart Unity, or set the executable path in Settings.\n\n" +
+                T(TextId.GitNotFound) + "\n\n" +
                 _state.Status.ErrorMessage, MessageType.Error);
 
-            if (GUILayout.Button("Download Git"))
+            if (GUILayout.Button(T(TextId.DownloadGit)))
                 Application.OpenURL("https://git-scm.com/downloads");
 
             _settingsFoldout = true;
@@ -286,11 +296,11 @@ namespace QuickGit.Views
 
         private void DrawNoRepository()
         {
-            EditorGUILayout.HelpBox("This project is not inside any Git repository.", MessageType.Warning);
-            DrawPublishForm("Create repository and publish");
+            EditorGUILayout.HelpBox(T(TextId.NotARepository), MessageType.Warning);
+            DrawPublishForm(T(TextId.CreateAndPublish));
 
             EditorGUILayout.Space(4);
-            if (GUILayout.Button("Only initialize a local repository (no GitHub)"))
+            if (GUILayout.Button(T(TextId.OnlyInitLocal)))
                 InitializeRepositoryRequested?.Invoke();
         }
 
@@ -300,21 +310,21 @@ namespace QuickGit.Views
 
             using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
             {
-                EditorGUILayout.LabelField("Repository", status.RootPath);
-                EditorGUILayout.LabelField("Current branch", status.CurrentBranchLabel);
-                EditorGUILayout.LabelField("Remote", status.HasRemote ? status.RemoteUrl : "(no remote)");
-                EditorGUILayout.LabelField("Local changes", status.ChangedFiles.ToString());
-                EditorGUILayout.LabelField("Sync",
-                    status.HasUpstream ? $"↑ {status.Ahead} to push   ↓ {status.Behind} to pull" : "Branch has no upstream");
+                EditorGUILayout.LabelField(T(TextId.Repository), status.RootPath);
+                EditorGUILayout.LabelField(T(TextId.CurrentBranch), BranchLabel(status));
+                EditorGUILayout.LabelField(T(TextId.Remote), status.HasRemote ? status.RemoteUrl : T(TextId.NoRemote));
+                EditorGUILayout.LabelField(T(TextId.LocalChanges), status.ChangedFiles.ToString());
+                EditorGUILayout.LabelField(T(TextId.Sync),
+                    status.HasUpstream ? T(TextId.AheadBehind, status.Ahead, status.Behind) : T(TextId.NoUpstream));
 
-                if (status.HasRemote && GUILayout.Button("Open in browser"))
+                if (status.HasRemote && GUILayout.Button(T(TextId.OpenInBrowser)))
                     OpenRemoteRequested?.Invoke();
             }
 
             if (!status.HasRemote)
             {
-                EditorGUILayout.HelpBox("The local repository is not linked to any remote.", MessageType.Info);
-                DrawPublishForm("Publish to " + _state.HostName);
+                EditorGUILayout.HelpBox(T(TextId.NotLinkedToRemote), MessageType.Info);
+                DrawPublishForm(T(TextId.PublishTo, _state.HostName));
             }
 
             DrawSync(status);
@@ -326,11 +336,11 @@ namespace QuickGit.Views
         private void DrawPublishForm(string buttonLabel)
         {
             EditorGUILayout.Space(4);
-            EditorGUILayout.LabelField($"New repository on {_state.HostName}", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField(T(TextId.NewRepositoryOn, _state.HostName), EditorStyles.boldLabel);
 
             using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
             {
-                var editedName = LiveTextField("Name", _repositoryName);
+                var editedName = LiveTextField(T(TextId.Name), _repositoryName);
                 if (editedName != _repositoryName)
                 {
                     _repositoryName = editedName;
@@ -340,11 +350,11 @@ namespace QuickGit.Views
 
                 DrawNamePreview(_state.RepositoryPreview);
 
-                _repositoryDescription = EditorGUILayout.TextField("Description", _repositoryDescription);
-                _repositoryPrivate = EditorGUILayout.Toggle("Private", _repositoryPrivate);
+                _repositoryDescription = EditorGUILayout.TextField(T(TextId.Description), _repositoryDescription);
+                _repositoryPrivate = EditorGUILayout.Toggle(T(TextId.Private), _repositoryPrivate);
 
                 if (!_state.HasToken)
-                    EditorGUILayout.HelpBox("Add a token in the Account section first.", MessageType.Info);
+                    EditorGUILayout.HelpBox(T(TextId.AddTokenFirst), MessageType.Info);
 
                 using (new EditorGUI.DisabledScope(!_state.HasToken))
                 {
@@ -358,15 +368,15 @@ namespace QuickGit.Views
         private void DrawSync(RepositoryStatus status)
         {
             EditorGUILayout.Space(6);
-            EditorGUILayout.LabelField("Sync", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField(T(TextId.Sync), EditorStyles.boldLabel);
 
             using (new EditorGUI.DisabledScope(!status.HasRemote))
             {
-                _pullStrategy = (PullStrategy)EditorGUILayout.Popup("Pull strategy", (int)_pullStrategy, PullStrategyLabels);
+                _pullStrategy = (PullStrategy)EditorGUILayout.Popup(T(TextId.PullStrategy), (int)_pullStrategy, new[] { T(TextId.PullFastForwardOnly), T(TextId.PullMerge), T(TextId.PullRebase) });
 
                 using (new EditorGUILayout.HorizontalScope())
                 {
-                    if (GUILayout.Button("Fetch", GUILayout.Height(24)))
+                    if (GUILayout.Button(T(TextId.Fetch), GUILayout.Height(24)))
                         FetchRequested?.Invoke();
 
                     if (GUILayout.Button(status.Behind > 0 ? $"Pull ↓{status.Behind}" : "Pull", GUILayout.Height(24)))
@@ -383,23 +393,23 @@ namespace QuickGit.Views
             if (_state.PushBlockedReason != null)
                 EditorGUILayout.HelpBox("🔒 " + _state.PushBlockedReason, MessageType.Error);
             else if (_state.IsCurrentBranchProtected)
-                EditorGUILayout.HelpBox($"'{status.CurrentBranch}' is a protected branch: pushes with compile errors are not allowed.", MessageType.None);
+                EditorGUILayout.HelpBox(T(TextId.ProtectedBranchInfo, status.CurrentBranch), MessageType.None);
         }
 
         private void DrawChanges(RepositoryStatus status)
         {
             EditorGUILayout.Space(6);
-            _changesFoldout = EditorGUILayout.Foldout(_changesFoldout, $"Changed files ({status.ChangedFiles})", true, EditorStyles.foldoutHeader);
+            _changesFoldout = EditorGUILayout.Foldout(_changesFoldout, T(TextId.ChangedFiles, status.ChangedFiles), true, EditorStyles.foldoutHeader);
             if (!_changesFoldout) return;
 
             if (status.ChangedFiles == 0)
             {
-                EditorGUILayout.HelpBox("No changes since the last commit.", MessageType.None);
+                EditorGUILayout.HelpBox(T(TextId.NoChanges), MessageType.None);
                 return;
             }
 
             var metaCount = status.Changes.Count(c => c.IsMetaFile);
-            _hideMetaFiles = EditorGUILayout.ToggleLeft($"Hide .meta files ({metaCount})", _hideMetaFiles);
+            _hideMetaFiles = EditorGUILayout.ToggleLeft(T(TextId.HideMeta, metaCount), _hideMetaFiles);
 
             var visible = status.Changes.Where(c => !_hideMetaFiles || !c.IsMetaFile).ToList();
 
@@ -421,13 +431,13 @@ namespace QuickGit.Views
             }
 
             if (visible.Count > MaxVisibleChanges)
-                GUILayout.Label($"... and {visible.Count - MaxVisibleChanges} more", _placeholderStyle);
+                GUILayout.Label(T(TextId.AndMore, visible.Count - MaxVisibleChanges), _placeholderStyle);
             EditorGUILayout.EndScrollView();
 
             var hiddenMeta = _hideMetaFiles ? metaCount : 0;
-            var summary = $"Showing {Math.Min(visible.Count, MaxVisibleChanges)} of {status.ChangedFiles}";
-            if (hiddenMeta > 0) summary += $" ({hiddenMeta} .meta hidden)";
-            if (visible.Count > MaxChangeRowsBeforeScroll) summary += " · scroll to see the rest";
+            var summary = T(TextId.ShowingXofY, Math.Min(visible.Count, MaxVisibleChanges), status.ChangedFiles);
+            if (hiddenMeta > 0) summary += " " + T(TextId.MetaHidden, hiddenMeta);
+            if (visible.Count > MaxChangeRowsBeforeScroll) summary += " · " + T(TextId.ScrollForMore);
             GUILayout.Label(summary, _placeholderStyle);
         }
 
@@ -438,17 +448,16 @@ namespace QuickGit.Views
 
             if (_state.HasCompileErrors)
                 EditorGUILayout.HelpBox(
-                    "The project has compile errors. You can commit, but the commit will be marked " +
-                    "and cannot be pushed to main/master (other branches are fine).", MessageType.Warning);
+                    T(TextId.CommitWithCompileErrors), MessageType.Warning);
 
-            _commitTitle = PlaceholderField(EditorGUILayout.TextField(_commitTitle), "Title (short summary of the change)");
+            _commitTitle = PlaceholderField(EditorGUILayout.TextField(_commitTitle), T(TextId.CommitTitlePlaceholder));
 
             _commitDescription = EditorGUILayout.TextArea(_commitDescription, GUILayout.MinHeight(54));
-            DrawPlaceholder(_commitDescription, "Description (optional): what you changed and why");
+            DrawPlaceholder(_commitDescription, T(TextId.CommitDescriptionPlaceholder));
 
             using (new EditorGUI.DisabledScope(status.ChangedFiles == 0 || string.IsNullOrWhiteSpace(_commitTitle)))
             {
-                if (GUILayout.Button($"Commit {status.ChangedFiles} change(s)"))
+                if (GUILayout.Button(T(TextId.CommitNChanges, status.ChangedFiles)))
                     CommitRequested?.Invoke(new CommitMessage(_commitTitle, _commitDescription));
             }
         }
@@ -456,18 +465,18 @@ namespace QuickGit.Views
         private void DrawBranches()
         {
             EditorGUILayout.Space(6);
-            EditorGUILayout.LabelField("Branches", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField(T(TextId.Branches), EditorStyles.boldLabel);
 
             if (_branchLabels.Length == 0)
             {
-                EditorGUILayout.HelpBox("No branches yet (make the first commit).", MessageType.None);
+                EditorGUILayout.HelpBox(T(TextId.NoBranchesYet), MessageType.None);
             }
             else
             {
                 // The dropdown always shows the current branch. Picking another one checks it out right away;
                 // if that fails or is cancelled, the next Render shows the branch you are on again.
                 var currentIndex = _state.Branches.ToList().FindIndex(b => b.IsCurrent);
-                var selectedIndex = EditorGUILayout.Popup("Current branch", currentIndex, _branchLabels);
+                var selectedIndex = EditorGUILayout.Popup(T(TextId.CurrentBranch), currentIndex, _branchLabels);
 
                 if (selectedIndex != currentIndex && selectedIndex >= 0)
                     CheckoutRequested?.Invoke(_state.Branches[selectedIndex]);
@@ -475,7 +484,7 @@ namespace QuickGit.Views
 
             using (new EditorGUILayout.HorizontalScope())
             {
-                var editedName = LiveTextField("New branch", _newBranchName);
+                var editedName = LiveTextField(T(TextId.NewBranch), _newBranchName);
                 if (editedName != _newBranchName)
                 {
                     _newBranchName = editedName;
@@ -484,7 +493,7 @@ namespace QuickGit.Views
 
                 using (new EditorGUI.DisabledScope(string.IsNullOrWhiteSpace(_newBranchName)))
                 {
-                    if (GUILayout.Button("Create", GUILayout.Width(80)))
+                    if (GUILayout.Button(T(TextId.Create), FitWidth(T(TextId.Create), GUI.skin.button, 80)))
                         CreateBranchRequested?.Invoke(_newBranchName);
                 }
             }
@@ -501,39 +510,39 @@ namespace QuickGit.Views
             {
                 if (deletable.Count == 0)
                 {
-                    EditorGUILayout.LabelField("Delete branch", "(no branches can be deleted)", _placeholderStyle);
+                    EditorGUILayout.LabelField(T(TextId.DeleteBranchTitle), T(TextId.NoDeletableBranches), _placeholderStyle);
                     return;
                 }
 
                 _deleteBranchIndex = Mathf.Clamp(_deleteBranchIndex, 0, deletable.Count - 1);
-                _deleteBranchIndex = EditorGUILayout.Popup("Delete branch", _deleteBranchIndex, deletable.Select(ToLabel).ToArray());
+                _deleteBranchIndex = EditorGUILayout.Popup(T(TextId.DeleteBranchTitle), _deleteBranchIndex, deletable.Select(ToLabel).ToArray());
 
-                if (GUILayout.Button("Delete", GUILayout.Width(80)))
+                if (GUILayout.Button(T(TextId.Delete), FitWidth(T(TextId.Delete), GUI.skin.button, 80)))
                     DeleteBranchRequested?.Invoke(deletable[_deleteBranchIndex]);
             }
 
-            EditorGUILayout.LabelField("main and master are protected: they cannot be deleted from here.", _placeholderStyle);
+            EditorGUILayout.LabelField(T(TextId.ProtectedBranchesNote), _placeholderStyle);
         }
 
         private void DrawAccount()
         {
-            _accountFoldout = EditorGUILayout.Foldout(_accountFoldout, $"{_state.HostName} account", true);
+            _accountFoldout = EditorGUILayout.Foldout(_accountFoldout, T(TextId.Account, _state.HostName), true);
             if (!_accountFoldout) return;
 
             using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
             {
                 if (_state.IsAuthenticated)
-                    EditorGUILayout.LabelField("Connected as", _state.AccountName, EditorStyles.boldLabel);
+                    EditorGUILayout.LabelField(T(TextId.ConnectedAsLabel), _state.AccountName, EditorStyles.boldLabel);
                 else if (_state.HasToken)
-                    EditorGUILayout.HelpBox("A token is saved but it could not be verified.", MessageType.Warning);
+                    EditorGUILayout.HelpBox(T(TextId.TokenNotVerified), MessageType.Warning);
 
-                _tokenInput = EditorGUILayout.PasswordField("Personal token", _tokenInput);
+                _tokenInput = EditorGUILayout.PasswordField(T(TextId.PersonalToken), _tokenInput);
 
                 using (new EditorGUILayout.HorizontalScope())
                 {
                     using (new EditorGUI.DisabledScope(string.IsNullOrWhiteSpace(_tokenInput)))
                     {
-                        if (GUILayout.Button("Save token"))
+                        if (GUILayout.Button(T(TextId.SaveToken)))
                         {
                             SaveTokenRequested?.Invoke(_tokenInput);
                             _tokenInput = string.Empty;
@@ -543,25 +552,24 @@ namespace QuickGit.Views
 
                     using (new EditorGUI.DisabledScope(!_state.HasToken))
                     {
-                        if (GUILayout.Button("Remove token"))
+                        if (GUILayout.Button(T(TextId.RemoveToken)))
                             ClearTokenRequested?.Invoke();
                     }
                 }
 
                 if (!string.IsNullOrEmpty(_state.TokenCreationUrl) &&
-                    GUILayout.Button("Create a token ('repo' scope) →", EditorStyles.linkLabel))
+                    GUILayout.Button(T(TextId.CreateToken), EditorStyles.linkLabel))
                     Application.OpenURL(_state.TokenCreationUrl);
 
                 EditorGUILayout.HelpBox(
-                    "The token is stored in this machine's EditorPrefs (unencrypted), never inside the project. " +
-                    "It is used to create repositories and to authenticate pull/push over HTTPS.", MessageType.None);
+                    T(TextId.TokenStorageNote), MessageType.None);
             }
         }
 
         private void DrawSettings()
         {
             var wasOpen = _settingsFoldout;
-            _settingsFoldout = EditorGUILayout.Foldout(_settingsFoldout, "Settings", true);
+            _settingsFoldout = EditorGUILayout.Foldout(_settingsFoldout, T(TextId.Settings), true);
             if (!_settingsFoldout) return;
 
             // Opening the section loads the remote settings once (they need network calls).
@@ -576,12 +584,12 @@ namespace QuickGit.Views
         {
             using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
             {
-                _gitExecutableInput = EditorGUILayout.TextField("Git executable", _gitExecutableInput);
+                _gitExecutableInput = EditorGUILayout.TextField(T(TextId.GitExecutable), _gitExecutableInput);
                 EditorGUILayout.HelpBox(
-                    "Usually 'git'. On macOS, if Unity does not inherit your PATH, use e.g. /opt/homebrew/bin/git.",
+                    T(TextId.GitExecutableHelp),
                     MessageType.None);
 
-                if (GUILayout.Button("Apply"))
+                if (GUILayout.Button(T(TextId.Apply)))
                 {
                     EditorPrefs.SetString(QuickGitComposer.GitExecutablePrefKey,
                         string.IsNullOrWhiteSpace(_gitExecutableInput) ? "git" : _gitExecutableInput.Trim());
@@ -598,7 +606,7 @@ namespace QuickGit.Views
             var remote = _state.RemoteSettings;
             if (remote.Status == RemoteSettingsStatus.Hidden) return;
 
-            EditorGUILayout.LabelField($"{_state.HostName} repository", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField(T(TextId.HostRepository, _state.HostName), EditorStyles.boldLabel);
             using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
             {
                 switch (remote.Status)
@@ -610,23 +618,23 @@ namespace QuickGit.Views
                     case RemoteSettingsStatus.NotLoaded:
                         if (!string.IsNullOrEmpty(remote.Message))
                             EditorGUILayout.HelpBox(remote.Message, MessageType.Error);
-                        if (GUILayout.Button("Load repository settings"))
+                        if (GUILayout.Button(T(TextId.LoadRepoSettings)))
                             RemoteSettingsRequested?.Invoke();
                         return;
                 }
 
                 var info = remote.Info;
-                EditorGUILayout.LabelField("Repository", info.Repository.FullName);
+                EditorGUILayout.LabelField(T(TextId.Repository), info.Repository.FullName);
 
                 if (!info.CanAdminister)
                     EditorGUILayout.HelpBox(
-                        "You are not an admin of this repository, so its settings are read-only.", MessageType.Info);
+                        T(TextId.ReadOnlySettings), MessageType.Info);
 
                 using (new EditorGUI.DisabledScope(!info.CanAdminister))
                 {
                     // Like the branch dropdown: picking a value applies it (after confirmation).
                     var current = info.IsPrivate ? 0 : 1;
-                    var selected = EditorGUILayout.Popup("Visibility", current, new[] { "Private", "Public" });
+                    var selected = EditorGUILayout.Popup(T(TextId.Visibility), current, new[] { T(TextId.Private), T(TextId.Public) });
                     if (selected != current)
                         Defer(() => VisibilityChangeRequested?.Invoke(selected == 0));
                 }
@@ -636,7 +644,7 @@ namespace QuickGit.Views
                 if (!string.IsNullOrEmpty(remote.Message))
                     EditorGUILayout.HelpBox(remote.Message, MessageType.Warning);
 
-                if (GUILayout.Button("Refresh repository settings"))
+                if (GUILayout.Button(T(TextId.RefreshRepoSettings)))
                     RemoteSettingsRequested?.Invoke();
             }
         }
@@ -644,18 +652,18 @@ namespace QuickGit.Views
         private void DrawCollaborators(RemoteSettingsViewState remote, RemoteRepositoryInfo info)
         {
             EditorGUILayout.Space(4);
-            EditorGUILayout.LabelField($"Collaborators ({remote.Collaborators.Count})", EditorStyles.miniBoldLabel);
+            EditorGUILayout.LabelField(T(TextId.Collaborators, remote.Collaborators.Count), EditorStyles.miniBoldLabel);
 
             foreach (var collaborator in remote.Collaborators)
             {
                 using (new EditorGUILayout.HorizontalScope())
                 {
                     EditorGUILayout.LabelField("@" + collaborator.Login);
-                    GUILayout.Label(collaborator.IsOwner ? "owner" : collaborator.Role, _placeholderStyle, GUILayout.Width(60));
+                    GUILayout.Label(collaborator.IsOwner ? T(TextId.Owner) : collaborator.Role, _placeholderStyle, FitWidth(T(TextId.Owner), _placeholderStyle, 80));
 
                     using (new EditorGUI.DisabledScope(collaborator.IsOwner))
                     {
-                        if (GUILayout.Button("Remove", GUILayout.Width(70)))
+                        if (GUILayout.Button(T(TextId.Remove), FitWidth(T(TextId.Remove), GUI.skin.button, 70)))
                         {
                             var target = collaborator;
                             Defer(() => RemoveCollaboratorRequested?.Invoke(target));
@@ -667,16 +675,16 @@ namespace QuickGit.Views
             if (remote.Invitations.Count > 0)
             {
                 EditorGUILayout.Space(2);
-                EditorGUILayout.LabelField($"Pending invitations ({remote.Invitations.Count})", EditorStyles.miniBoldLabel);
+                EditorGUILayout.LabelField(T(TextId.PendingInvitations, remote.Invitations.Count), EditorStyles.miniBoldLabel);
 
                 foreach (var invitation in remote.Invitations)
                 {
                     using (new EditorGUILayout.HorizontalScope())
                     {
                         EditorGUILayout.LabelField("@" + invitation.Login);
-                        GUILayout.Label("pending", _placeholderStyle, GUILayout.Width(60));
+                        GUILayout.Label(T(TextId.Pending), _placeholderStyle, FitWidth(T(TextId.Pending), _placeholderStyle, 80));
 
-                        if (GUILayout.Button("Cancel", GUILayout.Width(70)))
+                        if (GUILayout.Button(T(TextId.Cancel), FitWidth(T(TextId.Cancel), GUI.skin.button, 70)))
                         {
                             var target = invitation;
                             Defer(() => CancelInvitationRequested?.Invoke(target));
@@ -688,14 +696,14 @@ namespace QuickGit.Views
             EditorGUILayout.Space(4);
             using (new EditorGUILayout.HorizontalScope())
             {
-                _inviteLogin = EditorGUILayout.TextField("Invite user", _inviteLogin);
+                _inviteLogin = EditorGUILayout.TextField(T(TextId.InviteUser), _inviteLogin);
 
                 if (info.IsOrganization)
                     _invitePermission = (CollaboratorPermission)EditorGUILayout.EnumPopup(_invitePermission, GUILayout.Width(80));
 
                 using (new EditorGUI.DisabledScope(string.IsNullOrWhiteSpace(_inviteLogin)))
                 {
-                    if (GUILayout.Button("Invite", GUILayout.Width(70)))
+                    if (GUILayout.Button(T(TextId.Invite), FitWidth(T(TextId.Invite), GUI.skin.button, 70)))
                     {
                         var login = _inviteLogin;
                         var permission = _invitePermission;
@@ -706,8 +714,8 @@ namespace QuickGit.Views
 
             EditorGUILayout.LabelField(
                 info.IsOrganization
-                    ? "Type their GitHub username. They must accept the invitation before they get access."
-                    : "Type their GitHub username. On personal repositories every collaborator gets write access, and they must accept the invitation first.",
+                    ? T(TextId.InviteHelpOrg)
+                    : T(TextId.InviteHelpPersonal),
                 EditorStyles.wordWrappedMiniLabel);
         }
 
@@ -718,7 +726,7 @@ namespace QuickGit.Views
             using (new EditorGUILayout.HorizontalScope(EditorStyles.helpBox))
             {
                 GUILayout.Label("⏳ " + _busyMessage, EditorStyles.wordWrappedLabel);
-                if (GUILayout.Button("Cancel", GUILayout.Width(80)))
+                if (GUILayout.Button(T(TextId.Cancel), FitWidth(T(TextId.Cancel), GUI.skin.button, 80)))
                     CancelRequested?.Invoke();
             }
         }
@@ -727,8 +735,8 @@ namespace QuickGit.Views
         {
             using (new EditorGUILayout.HorizontalScope())
             {
-                EditorGUILayout.LabelField("Log", EditorStyles.boldLabel);
-                if (GUILayout.Button("Clear", EditorStyles.miniButton, GUILayout.Width(60)))
+                EditorGUILayout.LabelField(T(TextId.Log), EditorStyles.boldLabel);
+                if (GUILayout.Button(T(TextId.Clear), EditorStyles.miniButton, FitWidth(T(TextId.Clear), EditorStyles.miniButton, 60)))
                     _log.Clear();
             }
 
@@ -740,12 +748,12 @@ namespace QuickGit.Views
 
         // ---------------------------------------------------------------- Helpers
 
-        private static string ToLabel(GitBranch branch)
+        private string ToLabel(GitBranch branch)
         {
             // "/" in a Popup creates submenus: Local/feature/x, Remote/origin/main...
-            var prefix = branch.IsRemote ? "Remote/" : "Local/";
+            var prefix = (branch.IsRemote ? T(TextId.RemoteBranchPrefix) : T(TextId.LocalBranchPrefix)) + "/";
             var suffix = branch.IsCurrent ? "   ✓" : string.Empty;
-            if (!branch.IsRemote && branch.ExistsOnRemote) suffix += "   (also on remote)";
+            if (!branch.IsRemote && branch.ExistsOnRemote) suffix += "   " + T(TextId.AlsoOnRemote);
             return prefix + branch.Name + suffix;
         }
 
@@ -802,16 +810,38 @@ namespace QuickGit.Views
             }
         }
 
-        private static string KindName(FileChangeKind kind)
+        private string T(TextId id, params object[] args) => _state.Texts.Get(id, args);
+
+        // Widths follow the text, so longer languages (Russian, German...) are never cut off.
+        private static GUILayoutOption FitWidth(string text, GUIStyle style, float minimum, float extra = 8f) =>
+            FitWidth(new[] { text }, style, minimum, extra);
+
+        private static GUILayoutOption FitWidth(IEnumerable<string> texts, GUIStyle style, float minimum, float extra = 8f)
+        {
+            var widest = texts.Max(text => style.CalcSize(new GUIContent(text)).x);
+            return GUILayout.Width(Mathf.Max(minimum, Mathf.Ceil(widest + extra)));
+        }
+
+        private string BranchLabel(RepositoryStatus status) =>
+            status.IsDetachedHead ? T(TextId.DetachedHeadAt, status.CurrentBranch) : status.CurrentBranch;
+
+        private static int IndexOf(IReadOnlyList<Language> languages, Language language)
+        {
+            for (var i = 0; i < languages.Count; i++)
+                if (languages[i] == language) return i;
+            return 0;
+        }
+
+        private string KindName(FileChangeKind kind)
         {
             switch (kind)
             {
-                case FileChangeKind.Added: return "Added";
-                case FileChangeKind.Deleted: return "Deleted";
-                case FileChangeKind.Renamed: return "Renamed";
-                case FileChangeKind.Untracked: return "Untracked (new)";
-                case FileChangeKind.Conflicted: return "Conflicted";
-                default: return "Modified";
+                case FileChangeKind.Added: return T(TextId.KindAdded);
+                case FileChangeKind.Deleted: return T(TextId.KindDeleted);
+                case FileChangeKind.Renamed: return T(TextId.KindRenamed);
+                case FileChangeKind.Untracked: return T(TextId.KindUntracked);
+                case FileChangeKind.Conflicted: return T(TextId.KindConflicted);
+                default: return T(TextId.KindModified);
             }
         }
 

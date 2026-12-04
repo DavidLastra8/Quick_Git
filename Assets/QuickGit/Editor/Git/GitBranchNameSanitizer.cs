@@ -21,7 +21,8 @@ namespace QuickGit.Git
 
             foreach (var c in text)
             {
-                var invalid = char.IsWhiteSpace(c) || char.IsControl(c) || c > 127 || ForbiddenChars.IndexOf(c) >= 0;
+                // Letters from other alphabets (Cyrillic...) stay while typing; Sanitize() turns them into Latin.
+                var invalid = char.IsWhiteSpace(c) || char.IsControl(c) || ForbiddenChars.IndexOf(c) >= 0 || (c > 127 && !char.IsLetter(c));
                 builder.Append(invalid ? '-' : c);
             }
 
@@ -30,7 +31,8 @@ namespace QuickGit.Git
 
         public string Sanitize(string raw)
         {
-            var text = SanitizeWhileTyping(raw);
+            var text = SanitizeWhileTyping(TextNormalizer.ToLatin(raw));
+            text = new string(text.Select(c => c > 127 ? '-' : c).ToArray()); // Letters with no Latin form (e.g. Chinese).
 
             text = Regex.Replace(text, "-{2,}", "-");
             text = Regex.Replace(text, @"\.{2,}", ".");

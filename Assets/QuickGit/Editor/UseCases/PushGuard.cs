@@ -2,6 +2,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using QuickGit.Core;
 using QuickGit.Git;
+using QuickGit.Localization;
 using QuickGit.Unity;
 
 namespace QuickGit.UseCases
@@ -22,9 +23,11 @@ namespace QuickGit.UseCases
         private readonly IBranchProtectionPolicy _policy;
         private readonly IProjectHealthChecker _health;
         private readonly IGitCommitReader _commits;
+        private readonly ILocalizer _t;
 
-        public PushGuard(IBranchProtectionPolicy policy, IProjectHealthChecker health, IGitCommitReader commits)
+        public PushGuard(IBranchProtectionPolicy policy, IProjectHealthChecker health, IGitCommitReader commits, ILocalizer texts = null)
         {
+            _t = Localizer.OrDefault(texts);
             _policy = policy;
             _health = health;
             _commits = commits;
@@ -37,16 +40,14 @@ namespace QuickGit.UseCases
 
             if (_health.HasCompileErrors)
                 return OperationResult.Fail(
-                    $"The project has compile errors: you cannot push to '{branch}'. " +
-                    "Fix them, or create another branch and push there.");
+                    _t.Get(TextId.PushBlockedCompileErrors, branch));
 
             if (!status.HasCommits) return OperationResult.Ok();
 
             var head = await _commits.GetFullMessageAsync("HEAD", ct);
             if (head.Success && CompileErrorMarker.IsPresentIn(head.Value))
                 return OperationResult.Fail(
-                    $"The last commit was made with compile errors: you cannot push to '{branch}'. " +
-                    "Make a new commit with the errors fixed, or push it to another branch.");
+                    _t.Get(TextId.PushBlockedLastCommit, branch));
 
             return OperationResult.Ok();
         }

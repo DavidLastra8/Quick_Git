@@ -2,8 +2,9 @@ using System;
 using QuickGit.Core;
 using QuickGit.Git;
 using QuickGit.Hosting;
-using QuickGit.UseCases;
+using QuickGit.Localization;
 using QuickGit.Unity;
+using QuickGit.UseCases;
 
 namespace QuickGit.Presentation
 {
@@ -32,6 +33,8 @@ namespace QuickGit.Presentation
         public IProjectInfo Project { get; set; }
         public INameSanitizer BranchNames { get; set; }
         public INameSanitizer RepositoryNames { get; set; }
+        public ILocalizer Texts { get; set; }
+        public ILanguageStore LanguageStore { get; set; }
 
         /// <summary>Fails early, with a clear message, if the composition root forgets something.</summary>
         public void Validate()

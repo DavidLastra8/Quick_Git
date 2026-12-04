@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using QuickGit.Core;
 using QuickGit.Git;
 using QuickGit.Hosting;
+using QuickGit.Localization;
 
 namespace QuickGit.Presentation
 {
@@ -62,6 +63,7 @@ namespace QuickGit.Presentation
             _view.SaveTokenRequested += OnSaveToken;
             _view.ClearTokenRequested += OnClearToken;
             _view.OpenRemoteRequested += OnOpenRemote;
+            _view.LanguageChangeRequested += OnLanguageChange;
             _view.RemoteSettingsRequested += OnRemoteSettingsRequested;
             _view.VisibilityChangeRequested += OnVisibilityChange;
             _view.InviteCollaboratorRequested += OnInviteCollaborator;
@@ -95,6 +97,7 @@ namespace QuickGit.Presentation
             _view.SaveTokenRequested -= OnSaveToken;
             _view.ClearTokenRequested -= OnClearToken;
             _view.OpenRemoteRequested -= OnOpenRemote;
+            _view.LanguageChangeRequested -= OnLanguageChange;
             _view.RemoteSettingsRequested -= OnRemoteSettingsRequested;
             _view.VisibilityChangeRequested -= OnVisibilityChange;
             _view.InviteCollaboratorRequested -= OnInviteCollaborator;
@@ -106,7 +109,7 @@ namespace QuickGit.Presentation
         // Each event delegates to an async method through Run(), which makes sure no
         // exception is silently lost.
 
-        private void OnRefresh() => Run(() => ExecuteAsync("Refreshing status...", null));
+        private void OnRefresh() => Run(() => ExecuteAsync(T(TextId.RefreshingStatus), null));
         private void OnBackgroundRefresh() => Run(BackgroundRefreshAsync);
         private void OnCancel() => _cancellation?.Cancel();
         private void OnFetch() => Run(FetchAsync);
@@ -126,6 +129,17 @@ namespace QuickGit.Presentation
         private void OnRemoveCollaborator(RemoteCollaborator collaborator) => Run(() => RemoveCollaboratorAsync(collaborator));
         private void OnCancelInvitation(RemoteInvitation invitation) => Run(() => CancelInvitationAsync(invitation));
         private void OnOpenRemote() => _deps.UrlOpener.Open(RemoteUrlFormatter.ToWebUrl(_status.RemoteUrl));
+
+        private void OnLanguageChange(Language language)
+        {
+            if (language == _deps.Texts.Language) return;
+
+            // Changing the language needs no git call, so it works even while an operation runs.
+            _deps.Texts.SetLanguage(language);
+            _deps.LanguageStore.Save(language);
+            Log(T(TextId.LanguageChanged), LogSeverity.Info);
+            Render();
+        }
 
         private void OnBranchNameEdited(string raw)
         {
@@ -149,8 +163,8 @@ namespace QuickGit.Presentation
 
         private async Task InitialLoadAsync()
         {
-            await ExecuteAsync("Analyzing the project...", null);
-            if (_deps.Tokens.HasToken) await ExecuteAsync("Verifying token...", AuthenticateAsync);
+            await ExecuteAsync(T(TextId.AnalyzingProject), null);
+            if (_deps.Tokens.HasToken) await ExecuteAsync(T(TextId.VerifyingToken), AuthenticateAsync);
         }
 
         /// <summary>Silent refresh (when the window gets focus): does not block the UI or drop clicks.</summary>
@@ -166,7 +180,7 @@ namespace QuickGit.Presentation
         private async Task FetchAsync()
         {
             if (!await CanActAsync() || !RequireRemote()) return;
-            await ExecuteAsync("Fetching...", _deps.Sync.FetchAsync);
+            await ExecuteAsync(T(TextId.Fetching), _deps.Sync.FetchAsync);
         }
 
         private async Task PullAsync(PullStrategy strategy)
@@ -175,12 +189,12 @@ namespace QuickGit.Presentation
 
             if (!_status.HasUpstream)
             {
-                Log($"Branch '{_status.CurrentBranch}' does not track any remote branch. Push it first.", LogSeverity.Warning);
+                Log(T(TextId.BranchNoUpstream, _status.CurrentBranch), LogSeverity.Warning);
                 return;
             }
 
             if (!SaveOpenWork()) return;
-            await ExecuteAsync("Pulling...", ct => _deps.Sync.PullAsync(strategy, ct), touchesWorkingTree: true);
+            await ExecuteAsync(T(TextId.Pulling), ct => _deps.Sync.PullAsync(strategy, ct), touchesWorkingTree: true);
         }
 
         private async Task PushAsync()
@@ -189,21 +203,21 @@ namespace QuickGit.Presentation
 
             if (!_status.HasCommits)
             {
-                Log("There are no commits to push yet.", LogSeverity.Warning);
+                Log(T(TextId.NoCommitsToPush), LogSeverity.Warning);
                 return;
             }
 
             if (_status.IsDetachedHead)
             {
-                Log("You are in detached HEAD. Switch to a branch before pushing.", LogSeverity.Warning);
+                Log(T(TextId.DetachedHeadPush), LogSeverity.Warning);
                 return;
             }
 
             if (_status.ChangedFiles > 0)
-                Log($"There are {_status.ChangedFiles} uncommitted file(s): they will not be included in the push.", LogSeverity.Warning);
+                Log(T(TextId.UncommittedNotPushed, _status.ChangedFiles), LogSeverity.Warning);
 
             var status = _status;
-            await ExecuteAsync("Pushing...", async ct =>
+            await ExecuteAsync(T(TextId.Pushing), async ct =>
             {
                 // Checked again right before pushing: the state may have changed since the last refresh.
                 var guard = await _deps.PushGuard.CheckAsync(status, ct);
@@ -217,7 +231,7 @@ namespace QuickGit.Presentation
         {
             if (!await CanActAsync()) return;
 
-            var validation = message.Validate();
+            var validation = message.Validate(_deps.Texts);
             if (!validation.Success)
             {
                 Log(validation.Message, LogSeverity.Warning);
@@ -226,7 +240,7 @@ namespace QuickGit.Presentation
 
             if (!SaveOpenWork()) return; // Makes sure what is on disk is the latest from the editor.
 
-            if (await ExecuteAsync("Creating commit...", ct => _deps.CreateCommit.ExecuteAsync(message, ct)))
+            if (await ExecuteAsync(T(TextId.CreatingCommit), ct => _deps.CreateCommit.ExecuteAsync(message, ct)))
                 _view.ClearCommitMessage();
         }
 
@@ -236,17 +250,16 @@ namespace QuickGit.Presentation
             if (!await CanActAsync()) return;
 
             if (_status.ChangedFiles > 0 && !_view.Confirm(
-                    "Uncommitted changes",
-                    $"You have {_status.ChangedFiles} modified file(s). Git may refuse to switch branches " +
-                    "or carry the changes over to the new branch.\n\nContinue?"))
+                    T(TextId.UncommittedChangesTitle),
+                    T(TextId.UncommittedChangesMessage, _status.ChangedFiles)))
             {
-                Log("Branch switch cancelled.", LogSeverity.Info);
+                Log(T(TextId.BranchSwitchCancelled), LogSeverity.Info);
                 Render(); // Puts the dropdown back on the current branch.
                 return;
             }
 
             if (!SaveOpenWork()) return;
-            await ExecuteAsync($"Switching to '{branch.LocalName}'...", ct => _deps.Branches.CheckoutAsync(branch, ct), touchesWorkingTree: true);
+            await ExecuteAsync(T(TextId.SwitchingTo, branch.LocalName), ct => _deps.Branches.CheckoutAsync(branch, ct), touchesWorkingTree: true);
         }
 
         private async Task CreateBranchAsync(string rawName)
@@ -256,18 +269,18 @@ namespace QuickGit.Presentation
             var name = _deps.BranchNames.Sanitize(rawName);
             if (name.Length == 0)
             {
-                Log("Enter a valid branch name.", LogSeverity.Warning);
+                Log(T(TextId.EnterValidBranchName), LogSeverity.Warning);
                 return;
             }
 
             if (name != rawName?.Trim())
             {
-                Log($"Branch name adjusted to '{name}'.", LogSeverity.Info);
+                Log(T(TextId.BranchNameAdjusted, name), LogSeverity.Info);
                 _view.ShowBranchName(name);
                 _branchNameInput = name;
             }
 
-            if (await ExecuteAsync("Creating branch...", ct => _deps.Branches.CreateBranchAsync(name, ct)))
+            if (await ExecuteAsync(T(TextId.CreatingBranch), ct => _deps.Branches.CreateBranchAsync(name, ct)))
             {
                 _branchNameInput = string.Empty;
                 _view.ClearNewBranchName();
@@ -281,24 +294,24 @@ namespace QuickGit.Presentation
 
             if (branch.IsCurrent)
             {
-                Log("You cannot delete the branch you are on. Switch to another one first.", LogSeverity.Warning);
+                Log(T(TextId.CannotDeleteCurrentBranch), LogSeverity.Warning);
                 return;
             }
 
             if (_deps.BranchProtection.IsProtected(branch.LocalName))
             {
-                Log($"'{branch.LocalName}' is a protected branch and cannot be deleted from here.", LogSeverity.Warning);
+                Log(T(TextId.ProtectedBranchNotDeletable, branch.LocalName), LogSeverity.Warning);
                 return;
             }
 
             // Branch that only exists on the remote.
             if (branch.IsRemote)
             {
-                if (!_view.Confirm("Delete remote branch",
-                        $"Branch '{branch.LocalName}' will be deleted from {_deps.Host.DisplayName} for the whole team.\n\nContinue?"))
+                if (!_view.Confirm(T(TextId.DeleteRemoteBranchTitle),
+                        T(TextId.DeleteRemoteBranchMessage, branch.LocalName, _deps.Host.DisplayName)))
                     return;
 
-                await ExecuteAsync("Deleting remote branch...", ct => _deps.Branches.DeleteRemoteBranchAsync(branch, ct));
+                await ExecuteAsync(T(TextId.DeletingRemoteBranch), ct => _deps.Branches.DeleteRemoteBranchAsync(branch, ct));
                 return;
             }
 
@@ -306,20 +319,20 @@ namespace QuickGit.Presentation
             var alsoRemote = false;
             if (branch.ExistsOnRemote)
             {
-                var choice = _view.Choose("Delete branch",
-                    $"Branch '{branch.Name}' also exists on {_deps.Host.DisplayName} ({branch.RemoteBranchName}).\n\nWhat do you want to delete?",
-                    primary: $"Local and {_deps.Host.DisplayName}",
-                    alternative: "Local only");
+                var choice = _view.Choose(T(TextId.DeleteBranchTitle),
+                    T(TextId.DeleteBranchAlsoRemote, branch.Name, _deps.Host.DisplayName, branch.RemoteBranchName),
+                    primary: T(TextId.LocalAndRemote, _deps.Host.DisplayName),
+                    alternative: T(TextId.LocalOnly));
 
                 if (choice == DialogChoice.Cancel) return;
                 alsoRemote = choice == DialogChoice.Primary;
             }
-            else if (!_view.Confirm("Delete branch", $"Local branch '{branch.Name}' will be deleted.\n\nContinue?"))
+            else if (!_view.Confirm(T(TextId.DeleteBranchTitle), T(TextId.DeleteLocalBranchMessage, branch.Name)))
             {
                 return;
             }
 
-            await ExecuteAsync($"Deleting '{branch.Name}'...", async ct =>
+            await ExecuteAsync(T(TextId.DeletingBranch, branch.Name), async ct =>
             {
                 // Would any commit be lost? It is safe if it is already in the current branch or, when only
                 // the local copy is deleted, if it still exists on the remote.
@@ -327,11 +340,11 @@ namespace QuickGit.Presentation
                            || (!alsoRemote && branch.ExistsOnRemote &&
                                await _deps.Branches.IsMergedIntoAsync(branch, branch.RemoteBranchName, ct));
 
-                if (!safe && !_view.Confirm("Branch with unmerged commits",
-                        $"'{branch.Name}' has commits that are not in your current branch" +
-                        (alsoRemote || !branch.ExistsOnRemote ? "" : $" or in {branch.RemoteBranchName}") +
-                        ". If you delete it, those commits will be lost.\n\nDelete anyway?"))
-                    return OperationResult.Ok("Deletion cancelled.");
+                if (!safe && !_view.Confirm(T(TextId.UnmergedBranchTitle),
+                        alsoRemote || !branch.ExistsOnRemote
+                            ? T(TextId.UnmergedBranchMessage, branch.Name)
+                            : T(TextId.UnmergedBranchMessageRemote, branch.Name, branch.RemoteBranchName)))
+                    return OperationResult.Ok(T(TextId.DeletionCancelled));
 
                 var local = await _deps.Branches.DeleteLocalBranchAsync(branch, ct);
                 if (!local.Success || !alsoRemote) return local;
@@ -339,14 +352,14 @@ namespace QuickGit.Presentation
                 var remote = await _deps.Branches.DeleteRemoteBranchAsync(branch, ct);
                 return remote.Success
                     ? OperationResult.Ok($"{local.Message}\n{remote.Message}")
-                    : OperationResult.Fail($"{local.Message}\nBut it could not be deleted on the remote:\n{remote.Message}");
+                    : OperationResult.Fail(T(TextId.RemoteDeleteFailedAfterLocal, local.Message, remote.Message));
             });
         }
 
         private async Task InitializeRepositoryAsync()
         {
             if (!await CanActAsync()) return;
-            await ExecuteAsync("Initializing repository...", _deps.Initializer.InitializeAsync);
+            await ExecuteAsync(T(TextId.InitializingRepository), _deps.Initializer.InitializeAsync);
         }
 
         private async Task PublishRepositoryAsync(CreateRepositoryRequest rawRequest)
@@ -356,35 +369,34 @@ namespace QuickGit.Presentation
             var request = new CreateRepositoryRequest(_deps.RepositoryNames.Sanitize(rawRequest.Name), rawRequest.Description, rawRequest.IsPrivate);
             if (request.Name != rawRequest.Name)
             {
-                if (request.Name.Length > 0) Log($"Repository name adjusted to '{request.Name}'.", LogSeverity.Info);
+                if (request.Name.Length > 0) Log(T(TextId.RepoNameAdjusted, request.Name), LogSeverity.Info);
                 _view.ShowRepositoryName(request.Name);
                 _repositoryNameInput = request.Name;
             }
 
             if (!_deps.Tokens.HasToken)
             {
-                Log($"Set up a {_deps.Host.DisplayName} token in the Account section.", LogSeverity.Error);
+                Log(T(TextId.SetUpToken, _deps.Host.DisplayName), LogSeverity.Error);
                 return;
             }
 
-            var validation = request.Validate();
+            var validation = request.Validate(_deps.Texts);
             if (!validation.Success)
             {
                 Log(validation.Message, LogSeverity.Error);
                 return;
             }
 
-            var visibility = request.IsPrivate ? "private" : "PUBLIC";
-            if (!_view.Confirm("Publish project",
-                    $"A {visibility} repository '{request.Name}' will be created on {_deps.Host.DisplayName} and the project will be uploaded.\n\nContinue?"))
+            if (!_view.Confirm(T(TextId.PublishProjectTitle),
+                    T(request.IsPrivate ? TextId.PublishPrivateMessage : TextId.PublishPublicMessage, request.Name, _deps.Host.DisplayName)))
             {
-                Log("Publishing cancelled.", LogSeverity.Info);
+                Log(T(TextId.PublishingCancelled), LogSeverity.Info);
                 return;
             }
 
             if (!SaveOpenWork()) return;
 
-            Log($"Publishing '{request.Name}' to {_deps.Host.DisplayName}...", LogSeverity.Info);
+            Log(T(TextId.PublishingTo, request.Name, _deps.Host.DisplayName), LogSeverity.Info);
             var progress = new Progress<string>(step =>
             {
                 if (_disposed) return;
@@ -392,7 +404,7 @@ namespace QuickGit.Presentation
                 _view.AppendLog(step, LogSeverity.Info);
             });
 
-            await ExecuteAsync("Publishing...", async ct => await _deps.Publish.ExecuteAsync(request, progress, ct));
+            await ExecuteAsync(T(TextId.Publishing), async ct => await _deps.Publish.ExecuteAsync(request, progress, ct));
         }
 
         private async Task SaveTokenAsync(string token)
@@ -401,13 +413,13 @@ namespace QuickGit.Presentation
 
             if (string.IsNullOrWhiteSpace(token))
             {
-                Log("The token is empty.", LogSeverity.Warning);
+                Log(T(TextId.TokenEmpty), LogSeverity.Warning);
                 return;
             }
 
             _deps.Tokens.Save(token.Trim());
             ForgetRemoteSettings();
-            await ExecuteAsync("Verifying token...", AuthenticateAsync);
+            await ExecuteAsync(T(TextId.VerifyingToken), AuthenticateAsync);
         }
 
         private async Task ClearTokenAsync()
@@ -416,7 +428,7 @@ namespace QuickGit.Presentation
             _deps.Tokens.Clear();
             _accountName = null;
             ForgetRemoteSettings();
-            Log("Token removed.", LogSeverity.Info);
+            Log(T(TextId.TokenRemoved), LogSeverity.Info);
             Render();
         }
 
@@ -425,7 +437,7 @@ namespace QuickGit.Presentation
         private async Task LoadRemoteSettingsAsync()
         {
             if (!await CanActAsync()) return;
-            await ExecuteAsync($"Loading {_deps.Host.DisplayName} repository settings...", LoadRemoteSettingsCoreAsync);
+            await ExecuteAsync(T(TextId.LoadingRepoSettings, _deps.Host.DisplayName), LoadRemoteSettingsCoreAsync);
         }
 
         private async Task ChangeVisibilityAsync(bool makePrivate)
@@ -435,23 +447,18 @@ namespace QuickGit.Presentation
 
             var name = _remoteInfo.Repository.FullName;
             var confirmed = makePrivate
-                ? _view.Confirm("Make repository private",
-                    $"'{name}' will become PRIVATE: only you and its collaborators will be able to see it.\n\n" +
-                    "Anyone else who relies on it (links, clones, package installs) will lose access.\n\nContinue?")
-                : _view.Confirm("Make repository public",
-                    $"'{name}' will become PUBLIC: anyone on the internet will be able to see and clone its code " +
-                    "and its WHOLE history, including old commits.\n\n" +
-                    "Make sure no commit contains secrets (tokens, passwords, keys).\n\nContinue?");
+                ? _view.Confirm(T(TextId.MakePrivateTitle), T(TextId.MakePrivateMessage, name))
+                : _view.Confirm(T(TextId.MakePublicTitle), T(TextId.MakePublicMessage, name));
 
             if (!confirmed)
             {
-                Log("Visibility change cancelled.", LogSeverity.Info);
+                Log(T(TextId.VisibilityChangeCancelled), LogSeverity.Info);
                 Render(); // Puts the visibility dropdown back.
                 return;
             }
 
             var repository = _remoteInfo.Repository;
-            await ExecuteAsync("Changing visibility...", async ct =>
+            await ExecuteAsync(T(TextId.ChangingVisibility), async ct =>
             {
                 var result = await _deps.RemoteSettings.SetVisibilityAsync(repository, makePrivate, ct);
                 if (result.Success) await LoadRemoteSettingsCoreAsync(ct);
@@ -465,12 +472,12 @@ namespace QuickGit.Presentation
 
             if (string.IsNullOrWhiteSpace(login))
             {
-                Log("Type the GitHub username of the person you want to invite.", LogSeverity.Warning);
+                Log(T(TextId.TypeUsernameToInvite), LogSeverity.Warning);
                 return;
             }
 
             var repository = _remoteInfo;
-            var invited = await ExecuteAsync($"Inviting {login.Trim()}...", async ct =>
+            var invited = await ExecuteAsync(T(TextId.Inviting, login.Trim()), async ct =>
             {
                 var result = await _deps.Collaborators.InviteAsync(repository, login, permission, ct);
                 if (result.Success) await LoadRemoteSettingsCoreAsync(ct);
@@ -486,16 +493,16 @@ namespace QuickGit.Presentation
 
             if (collaborator.IsOwner)
             {
-                Log("The owner of the repository cannot be removed.", LogSeverity.Warning);
+                Log(T(TextId.OwnerCannotBeRemoved), LogSeverity.Warning);
                 return;
             }
 
-            if (!_view.Confirm("Remove collaborator",
-                    $"@{collaborator.Login} will lose access to '{_remoteInfo.Repository.FullName}'.\n\nContinue?"))
+            if (!_view.Confirm(T(TextId.RemoveCollaboratorTitle),
+                    T(TextId.RemoveCollaboratorMessage, collaborator.Login, _remoteInfo.Repository.FullName)))
                 return;
 
             var repository = _remoteInfo.Repository;
-            await ExecuteAsync($"Removing @{collaborator.Login}...", async ct =>
+            await ExecuteAsync(T(TextId.RemovingCollaborator, collaborator.Login), async ct =>
             {
                 var result = await _deps.Collaborators.RemoveCollaboratorAsync(repository, collaborator.Login, ct);
                 if (result.Success) await LoadRemoteSettingsCoreAsync(ct);
@@ -507,11 +514,11 @@ namespace QuickGit.Presentation
         {
             if (invitation == null || !await CanActAsync() || !RequireRemoteAdmin()) return;
 
-            if (!_view.Confirm("Cancel invitation", $"Cancel the pending invitation for @{invitation.Login}?"))
+            if (!_view.Confirm(T(TextId.CancelInvitationTitle), T(TextId.CancelInvitationMessage, invitation.Login)))
                 return;
 
             var repository = _remoteInfo.Repository;
-            await ExecuteAsync($"Cancelling invitation for @{invitation.Login}...", async ct =>
+            await ExecuteAsync(T(TextId.CancellingInvitation, invitation.Login), async ct =>
             {
                 var result = await _deps.Collaborators.CancelInvitationAsync(repository, invitation, ct);
                 if (result.Success) await LoadRemoteSettingsCoreAsync(ct);
@@ -557,11 +564,11 @@ namespace QuickGit.Presentation
         {
             repository = null;
             if (!_status.HasRemote)
-                return $"The repository is not on {_deps.Host.DisplayName} yet. Publish it first.";
+                return T(TextId.RepoNotOnHostYet, _deps.Host.DisplayName);
             if (!_deps.RemoteLocator.TryParse(_status.RemoteUrl, out repository))
-                return $"The 'origin' remote is not a {_deps.Host.DisplayName} repository.";
+                return T(TextId.OriginNotOnHost, _deps.Host.DisplayName);
             if (!_deps.Tokens.HasToken)
-                return $"Add a {_deps.Host.DisplayName} token in the Account section to manage the repository.";
+                return T(TextId.AddTokenToManage, _deps.Host.DisplayName);
             return null;
         }
 
@@ -586,13 +593,13 @@ namespace QuickGit.Presentation
         {
             if (_remoteInfo == null)
             {
-                Log($"Load the {_deps.Host.DisplayName} repository settings first.", LogSeverity.Warning);
+                Log(T(TextId.LoadRepoSettingsFirst, _deps.Host.DisplayName), LogSeverity.Warning);
                 return false;
             }
 
             if (_remoteInfo.CanAdminister) return true;
 
-            Log($"You are not an admin of '{_remoteInfo.Repository.FullName}', so you cannot change its settings.", LogSeverity.Warning);
+            Log(T(TextId.NotAdmin, _remoteInfo.Repository.FullName), LogSeverity.Warning);
             Render();
             return false;
         }
@@ -631,7 +638,7 @@ namespace QuickGit.Presentation
 
             if (_isBusy)
             {
-                Log("Another operation is in progress. Wait for it to finish or press Cancel.", LogSeverity.Warning);
+                Log(T(TextId.OperationInProgress), LogSeverity.Warning);
                 return false;
             }
 
@@ -641,7 +648,7 @@ namespace QuickGit.Presentation
         private bool SaveOpenWork()
         {
             if (_deps.Assets.SaveOpenWork()) return true;
-            Log("Operation cancelled: the open scenes were not saved.", LogSeverity.Warning);
+            Log(T(TextId.ScenesNotSaved), LogSeverity.Warning);
             return false;
         }
 
@@ -654,11 +661,11 @@ namespace QuickGit.Presentation
             }
             catch (OperationCanceledException)
             {
-                Log("Operation cancelled.", LogSeverity.Warning);
+                Log(T(TextId.OperationCancelled), LogSeverity.Warning);
             }
             catch (Exception exception)
             {
-                Log($"Unexpected error: {exception.GetType().Name}: {exception.Message}", LogSeverity.Error);
+                Log(T(TextId.UnexpectedError, exception.GetType().Name, exception.Message), LogSeverity.Error);
             }
         }
 
@@ -672,7 +679,7 @@ namespace QuickGit.Presentation
 
             if (_isBusy)
             {
-                Log("Another operation is in progress. Wait for it to finish or press Cancel.", LogSeverity.Warning);
+                Log(T(TextId.OperationInProgress), LogSeverity.Warning);
                 return false;
             }
 
@@ -695,12 +702,12 @@ namespace QuickGit.Presentation
             }
             catch (OperationCanceledException)
             {
-                Log("Operation cancelled.", LogSeverity.Warning);
+                Log(T(TextId.OperationCancelled), LogSeverity.Warning);
             }
             catch (Exception exception)
             {
                 succeeded = false;
-                Log($"Unexpected error: {exception.GetType().Name}: {exception.Message}", LogSeverity.Error);
+                Log(T(TextId.UnexpectedError, exception.GetType().Name, exception.Message), LogSeverity.Error);
             }
             finally
             {
@@ -762,6 +769,7 @@ namespace QuickGit.Presentation
                 AccountName = _accountName,
                 HostName = _deps.Host.DisplayName,
                 TokenCreationUrl = _deps.Host.TokenCreationUrl,
+                Texts = _deps.Texts,
                 DefaultRepositoryName = _deps.RepositoryNames.Sanitize(_deps.Project.Name)
             });
         }
@@ -772,11 +780,11 @@ namespace QuickGit.Presentation
             var raw = _repositoryNameInput ?? _deps.Project.Name;
             var name = _deps.RepositoryNames.Sanitize(raw);
             if (name.Length == 0)
-                return NamePreview.Invalid("Type a name: only letters, numbers, '.', '-' and '_'.");
+                return NamePreview.Invalid(T(TextId.PreviewRepoNameInvalid));
 
-            var owner = _accountName ?? "your-username";
-            var note = name != raw.Trim() ? $"It will be created as '{name}' (extra dashes and dots are removed)." : null;
-            return NamePreview.Valid($"It will appear on {_deps.Host.DisplayName} as:", $"{owner} / {name}",
+            var owner = _accountName ?? T(TextId.YourUsername);
+            var note = name != raw.Trim() ? T(TextId.PreviewRepoAdjusted, name) : null;
+            return NamePreview.Valid(T(TextId.PreviewWillAppearAs, _deps.Host.DisplayName), $"{owner} / {name}",
                 _deps.Host.BuildRepositoryUrl(owner, name), note);
         }
 
@@ -786,30 +794,32 @@ namespace QuickGit.Presentation
 
             var name = _deps.BranchNames.Sanitize(_branchNameInput);
             if (name.Length == 0)
-                return NamePreview.Invalid("That is not a valid branch name.");
+                return NamePreview.Invalid(T(TextId.PreviewBranchInvalid));
 
             var notes = new List<string>();
-            if (name != _branchNameInput.Trim()) notes.Add($"It will be created as '{name}'.");
-            if (_branchList.Any(b => b.LocalName == name)) notes.Add("A branch with this name already exists.");
+            if (name != _branchNameInput.Trim()) notes.Add(T(TextId.PreviewBranchAdjusted, name));
+            if (_branchList.Any(b => b.LocalName == name)) notes.Add(T(TextId.PreviewBranchExists));
 
             if (!_status.HasRemote)
             {
-                notes.Add($"This is a local branch: it will appear on {_deps.Host.DisplayName} once you publish the repository and push.");
-                return NamePreview.Valid("The branch will be created as:", name, null, string.Join(" ", notes));
+                notes.Add(T(TextId.PreviewLocalBranch, _deps.Host.DisplayName));
+                return NamePreview.Valid(T(TextId.PreviewBranchHeading), name, null, string.Join(" ", notes));
             }
 
-            notes.Add($"It will appear on {_deps.Host.DisplayName} after its first push.");
+            notes.Add(T(TextId.PreviewAfterFirstPush, _deps.Host.DisplayName));
             var repositoryUrl = RemoteUrlFormatter.ToWebUrl(_status.RemoteUrl);
-            return NamePreview.Valid($"It will appear on {_deps.Host.DisplayName} as:", name,
+            return NamePreview.Valid(T(TextId.PreviewWillAppearAs, _deps.Host.DisplayName), name,
                 _deps.Host.BuildBranchUrl(repositoryUrl, name), string.Join(" ", notes));
         }
 
         private bool RequireRemote()
         {
             if (_status.HasRemote) return true;
-            Log("The repository has no 'origin' remote. Publish it first.", LogSeverity.Warning);
+            Log(T(TextId.NoOriginRemote), LogSeverity.Warning);
             return false;
         }
+
+        private string T(TextId id, params object[] args) => _deps.Texts.Get(id, args);
 
         private void Log(string message, LogSeverity severity)
         {

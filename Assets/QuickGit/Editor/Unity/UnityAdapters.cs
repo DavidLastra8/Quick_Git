@@ -1,8 +1,10 @@
+using System;
 using System.IO;
+using QuickGit.Hosting;
+using QuickGit.Localization;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
-using QuickGit.Hosting;
 
 namespace QuickGit.Unity
 {
@@ -53,6 +55,27 @@ namespace QuickGit.Unity
     {
         // True if the last script compilation failed (the red errors in the Console).
         public bool HasCompileErrors => EditorUtility.scriptCompilationFailed;
+    }
+
+    /// <summary>Saves the language in EditorPrefs; the first time it follows the OS language.</summary>
+    public sealed class EditorPrefsLanguageStore : ILanguageStore
+    {
+        private readonly string _key;
+
+        public EditorPrefsLanguageStore(string key) => _key = key;
+
+        public Language Load()
+        {
+            if (Enum.TryParse(EditorPrefs.GetString(_key, string.Empty), out Language saved)) return saved;
+            switch (Application.systemLanguage)
+            {
+                case SystemLanguage.Spanish: return Language.Spanish;
+                case SystemLanguage.Russian: return Language.Russian;
+                default: return Language.English;
+            }
+        }
+
+        public void Save(Language language) => EditorPrefs.SetString(_key, language.ToString());
     }
 
     public sealed class UnityUrlOpener : IUrlOpener

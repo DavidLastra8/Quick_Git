@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using QuickGit.Localization;
 
 namespace QuickGit.Core
 {
@@ -16,9 +17,11 @@ namespace QuickGit.Core
     {
         private readonly string _executable;
         private readonly IReadOnlyDictionary<string, string> _environment;
+        private readonly ILocalizer _t;
 
-        public ProcessCommandRunner(string executable, IReadOnlyDictionary<string, string> environment = null)
+        public ProcessCommandRunner(string executable, IReadOnlyDictionary<string, string> environment = null, ILocalizer texts = null)
         {
+            _t = Localizer.OrDefault(texts);
             _executable = string.IsNullOrWhiteSpace(executable) ? throw new ArgumentException(nameof(executable)) : executable;
             _environment = environment ?? new Dictionary<string, string>();
         }
@@ -74,7 +77,7 @@ namespace QuickGit.Core
             }
             catch (Win32Exception exception)
             {
-                return new CommandResult(-1, string.Empty, $"Could not run '{_executable}': {exception.Message}");
+                return new CommandResult(-1, string.Empty, _t.Get(TextId.CouldNotRun, _executable, exception.Message));
             }
         }
 

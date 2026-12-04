@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using QuickGit.Core;
 using QuickGit.Git;
 using QuickGit.Hosting;
+using QuickGit.Localization;
 
 namespace QuickGit.UseCases
 {
@@ -28,6 +29,7 @@ namespace QuickGit.UseCases
         private readonly IGitRemoteService _remotes;
         private readonly IGitSyncService _sync;
         private readonly IRemoteRepositoryHost _host;
+        private readonly ILocalizer _t;
 
         public PublishRepositoryUseCase(
             IGitRepositoryInspector inspector,
@@ -35,8 +37,9 @@ namespace QuickGit.UseCases
             IGitCommitService commits,
             IGitRemoteService remotes,
             IGitSyncService sync,
-            IRemoteRepositoryHost host)
+            IRemoteRepositoryHost host, ILocalizer texts = null)
         {
+            _t = Localizer.OrDefault(texts);
             _inspector = inspector;
             _initializer = initializer;
             _commits = commits;
@@ -47,16 +50,16 @@ namespace QuickGit.UseCases
 
         public async Task<OperationResult<RemoteRepository>> ExecuteAsync(CreateRepositoryRequest request, IProgress<string> progress, CancellationToken ct)
         {
-            var validation = request.Validate();
+            var validation = request.Validate(_t);
             if (!validation.Success) return Fail(validation.Message);
 
             var status = await _inspector.InspectAsync(ct);
-            if (status.State == RepositoryState.GitNotInstalled) return Fail("Git is not installed or not in the PATH.");
-            if (status.HasRemote) return Fail($"The repository already has a '{RemoteName}' remote: {status.RemoteUrl}");
+            if (status.State == RepositoryState.GitNotInstalled) return Fail(_t.Get(TextId.GitNotInstalled));
+            if (status.HasRemote) return Fail(_t.Get(TextId.RepoAlreadyHasRemote, RemoteName, status.RemoteUrl));
 
             if (!status.IsRepository)
             {
-                progress?.Report("Initializing local repository...");
+                progress?.Report(_t.Get(TextId.InitializingLocalRepo));
                 var init = await _initializer.InitializeAsync(ct);
                 if (!init.Success) return Fail(init.Message);
                 status = await _inspector.InspectAsync(ct);
@@ -64,27 +67,27 @@ namespace QuickGit.UseCases
 
             if (!status.HasCommits)
             {
-                progress?.Report("Creating initial commit (may take a while on big projects)...");
+                progress?.Report(_t.Get(TextId.CreatingInitialCommit));
                 var commit = await _commits.CommitAllAsync(new CommitMessage(InitialCommitMessage), ct);
                 if (!commit.Success) return Fail(commit.Message);
             }
 
-            progress?.Report($"Creating repository on {_host.DisplayName}...");
+            progress?.Report(_t.Get(TextId.CreatingRepoOn, _host.DisplayName));
             var created = await _host.CreateRepositoryAsync(request, ct);
             if (!created.Success) return Fail(created.Message);
 
-            progress?.Report("Configuring remote...");
+            progress?.Report(_t.Get(TextId.ConfiguringRemote));
             var remote = await _remotes.SetRemoteAsync(RemoteName, created.Value.CloneUrl, ct);
             if (!remote.Success) return Fail(remote.Message);
 
             status = await _inspector.InspectAsync(ct);
 
-            progress?.Report("Uploading the project (initial push)...");
+            progress?.Report(_t.Get(TextId.UploadingProject));
             var push = await _sync.PushAsync(status.CurrentBranch, setUpstream: true, ct);
             if (!push.Success)
-                return Fail($"The repository was created ({created.Value.WebUrl}) but the push failed:\n{push.Message}");
+                return Fail(_t.Get(TextId.RepoCreatedPushFailed, created.Value.WebUrl, push.Message));
 
-            return OperationResult<RemoteRepository>.Ok(created.Value, $"Project published at {created.Value.WebUrl}");
+            return OperationResult<RemoteRepository>.Ok(created.Value, _t.Get(TextId.ProjectPublishedAt, created.Value.WebUrl));
         }
 
         private static OperationResult<RemoteRepository> Fail(string message) => OperationResult<RemoteRepository>.Fail(message);

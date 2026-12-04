@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using QuickGit.Git;
+using QuickGit.Localization;
 
 namespace QuickGit.Presentation
 {
@@ -23,6 +24,9 @@ namespace QuickGit.Presentation
         public NamePreview BranchPreview { get; set; }
 
         public RemoteSettingsViewState RemoteSettings { get; set; } = RemoteSettingsViewState.Hidden;
+
+        /// <summary>Texts in the language the user picked (the view never hardcodes a text).</summary>
+        public ILocalizer Texts { get; set; } = new Localizer();
         public bool HasToken { get; set; }
         public string AccountName { get; set; }
         public string HostName { get; set; } = "GitHub";
