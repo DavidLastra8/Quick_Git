@@ -1,6 +1,6 @@
 # Changelog
 
-## [1.2.0] - Unreleased
+## [1.2.0] - 2026-12-04
 ### Added
 - **Languages**: the tool is available in **English, Spanish and Russian**. Pick the language from the dropdown at
   the top right of the window; every text changes instantly and the choice is remembered. The first time, the tool
